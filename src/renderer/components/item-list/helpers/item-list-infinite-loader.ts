@@ -142,26 +142,30 @@ export const useItemListInfiniteLoader = ({
             });
 
             // Update the query data with the fetched page
-            queryClient.setQueryData(dataQueryKey, (oldData: InfiniteLoaderCacheData) => {
-                const nextDataMap = new Map(oldData.dataMap);
-                const nextIdToIndexMap = new Map(oldData.idToIndexMap);
+            queryClient.setQueryData(
+                dataQueryKey,
+                (oldData: InfiniteLoaderCacheData | undefined) => {
+                    const base = oldData ?? getInitialData();
+                    const nextDataMap = new Map(base.dataMap);
+                    const nextIdToIndexMap = new Map(base.idToIndexMap);
 
-                result.items.forEach((item, offset) => {
-                    const index = startIndex + offset;
-                    nextDataMap.set(index, item);
-                    if (item && typeof item === 'object' && 'id' in (item as any)) {
-                        const id = String((item as any).id);
-                        nextIdToIndexMap.set(id, index);
-                    }
-                });
+                    result.items.forEach((item, offset) => {
+                        const index = startIndex + offset;
+                        nextDataMap.set(index, item);
+                        if (item && typeof item === 'object' && 'id' in (item as any)) {
+                            const id = String((item as any).id);
+                            nextIdToIndexMap.set(id, index);
+                        }
+                    });
 
-                return {
-                    dataMap: nextDataMap,
-                    idToIndexMap: nextIdToIndexMap,
-                    pagesLoaded: { ...oldData.pagesLoaded, [pageNumber]: true },
-                    version: oldData.version + 1,
-                };
-            });
+                    return {
+                        dataMap: nextDataMap,
+                        idToIndexMap: nextIdToIndexMap,
+                        pagesLoaded: { ...base.pagesLoaded, [pageNumber]: true },
+                        version: base.version + 1,
+                    };
+                },
+            );
 
             // Track the last fetched page
             lastFetchedPageRef.current = Math.max(lastFetchedPageRef.current, pageNumber);
@@ -208,9 +212,6 @@ export const useItemListInfiniteLoader = ({
             pageToFetch = Math.floor(visibleRange.startIndex / itemsPerPage);
         }
 
-        // Invalidate and refetch the count query to trigger Suspense
-        const countQueryKey = listCountQuery.queryKey;
-
         // Set refetching state and create a promise to suspend
         const refetchPromise = (async () => {
             try {
@@ -229,10 +230,8 @@ export const useItemListInfiniteLoader = ({
                 lastFetchedPageRef.current = -1;
                 currentVisibleRangeRef.current = null;
 
-                // Invalidate and wait for count query to refetch
-                await queryClient.ensureQueryData({
-                    queryKey: countQueryKey,
-                });
+                // Ensure count query is loaded (pass full query options so queryFn is available if evicted)
+                await queryClient.ensureQueryData(listCountQuery);
 
                 // Fetch the first page after count is refetched
                 await fetchPage(pageToFetch);
@@ -323,10 +322,18 @@ export const useItemListInfiniteLoader = ({
         [onRangeChangedBase],
     );
 
+    useEffect(() => {
+        return () => {
+            onRangeChanged.cancel();
+        };
+    }, [onRangeChanged]);
+
     const refreshMutation = useMutation({
         mutationFn: async (force?: boolean) => {
-            // Invalidate all queries to ensure fresh data
-            queryClient.invalidateQueries();
+            // Invalidate only this resource's queries for the current server instead of nuking the entire app cache
+            queryClient.invalidateQueries({
+                queryKey: queryKeys[getListQueryKeyName(itemType)].root(serverId),
+            });
 
             // Reset the infinite list data
             const currentData = queryClient.getQueryData<{
@@ -387,7 +394,10 @@ export const useItemListInfiniteLoader = ({
 
     const updateItems = useCallback(
         (indexes: number[], value: object) => {
-            queryClient.setQueryData(dataQueryKey, (prev: InfiniteLoaderCacheData) => {
+            queryClient.setQueryData(dataQueryKey, (prev: InfiniteLoaderCacheData | undefined) => {
+                if (!prev) {
+                    return prev;
+                }
                 const nextDataMap = new Map(prev.dataMap);
 
                 indexes.forEach((index) => {

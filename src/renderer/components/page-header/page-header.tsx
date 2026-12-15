@@ -52,9 +52,8 @@ const BasePageHeader = ({
     const padRight = useShouldPadTitlebar();
     const { windowBarStyle } = useWindowSettings();
 
-    const isInView = useInView({
-        current: target?.current || null,
-    });
+    const fallbackTargetRef = useRef<HTMLElement | null>(null);
+    const isInView = useInView(target ?? fallbackTargetRef);
 
     useEffect(() => {
         const headerElement = ref.current as HTMLElement | null;

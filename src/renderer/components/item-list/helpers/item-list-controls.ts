@@ -142,7 +142,7 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                                 }
                             }
 
-                            // Merge with existing selection, avoiding duplicates
+                            // Merge with existing selection, avoiding duplicates in O(N)
                             const currentSelected = internalState.getSelected();
                             const newSelected = [
                                 ...currentSelected.filter(
@@ -152,15 +152,17 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                                         typeof selectedItem === 'object' && selectedItem !== null,
                                 ),
                             ];
+                            const selectedRowIds = new Set<string>();
+                            for (const selected of newSelected) {
+                                const selectedRowId = internalState.extractRowId(selected);
+                                if (selectedRowId) {
+                                    selectedRowIds.add(selectedRowId);
+                                }
+                            }
                             rangeItems.forEach((rangeItem) => {
                                 const rangeRowId = internalState.extractRowId(rangeItem);
-                                if (
-                                    rangeRowId &&
-                                    !newSelected.some(
-                                        (selected) =>
-                                            internalState.extractRowId(selected) === rangeRowId,
-                                    )
-                                ) {
+                                if (rangeRowId && !selectedRowIds.has(rangeRowId)) {
+                                    selectedRowIds.add(rangeRowId);
                                     newSelected.push(rangeItem);
                                 }
                             });
