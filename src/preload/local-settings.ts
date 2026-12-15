@@ -1,5 +1,7 @@
 import { ipcRenderer, OpenDialogOptions, webFrame } from 'electron';
 
+import { onIpc } from './ipc';
+
 import { TitleTheme } from '/@/shared/types/types';
 
 const set = (
@@ -48,9 +50,7 @@ const setZoomFactor = (zoomFactor: number) => {
     webFrame.setZoomFactor(zoomFactor / 100);
 };
 
-const fontError = (cb: (file: string) => void) => {
-    ipcRenderer.on('custom-font-error', (_, file) => cb(file));
-};
+const fontError = (cb: (file: string) => void) => onIpc('custom-font-error', (_, file) => cb(file));
 
 const themeSet = (theme: TitleTheme): void => {
     ipcRenderer.send('theme-set', theme);
@@ -87,12 +87,7 @@ const env = {
     SERVER_NAME: process.env.SERVER_NAME ?? '',
     SERVER_TYPE,
     SERVER_URL: process.env.SERVER_URL ?? 'http://',
-    START_MAXIMIZED: undefined as boolean | undefined,
 };
-
-get('maximized').then((value) => {
-    env.START_MAXIMIZED = value as boolean | undefined;
-});
 
 export const localSettings = {
     disableMediaKeys,
