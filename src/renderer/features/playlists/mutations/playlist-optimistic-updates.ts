@@ -1,7 +1,10 @@
 import { QueryClient } from '@tanstack/react-query';
 
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { infiniteLoaderDataQueryKey } from '/@/renderer/components/item-list/helpers/item-list-infinite-loader';
+import {
+    InfiniteLoaderCacheData,
+    infiniteLoaderDataQueryKey,
+} from '/@/renderer/components/item-list/helpers/item-list-infinite-loader';
 import {
     DeletePlaylistArgs,
     LibraryItem,
@@ -71,7 +74,30 @@ export const applyDeletePlaylistOptimisticUpdates = (
         });
     }
 
-    // Update infinite loader queries - remove the playlist from data array
+    // Update count queries - decrement playlist count
+    const countQueryKey = queryKeys.playlists.count(variables.apiClientProps.serverId);
+
+    const countQueries = queryClient.getQueriesData({
+        exact: false,
+        queryKey: countQueryKey,
+    });
+
+    if (countQueries.length) {
+        countQueries.forEach(([queryKey, data]) => {
+            if (typeof data === 'number') {
+                previousQueries.push({ data, queryKey });
+                queryClient.setQueryData(queryKey, (prev: number | undefined) => {
+                    if (typeof prev === 'number') {
+                        return Math.max(0, prev - 1);
+                    }
+
+                    return prev;
+                });
+            }
+        });
+    }
+
+    // Update infinite loader queries - remove the playlist and shift subsequent indices
     const infiniteLoaderQueryKey = infiniteLoaderDataQueryKey(
         variables.apiClientProps.serverId,
         LibraryItem.PLAYLIST,
@@ -86,32 +112,41 @@ export const applyDeletePlaylistOptimisticUpdates = (
         infiniteLoaderQueries.forEach(([queryKey, data]) => {
             if (data) {
                 previousQueries.push({ data, queryKey });
-                queryClient.setQueryData(
-                    queryKey,
-                    (
-                        prev:
-                            | undefined
-                            | {
-                                  data: unknown[];
-                                  pagesLoaded: Record<string, boolean>;
-                              },
-                    ) => {
-                        if (prev && prev.data) {
-                            return {
-                                ...prev,
-                                data: prev.data.filter((item: any) => {
-                                    if (!item || !item.id) {
-                                        return true;
-                                    }
-
-                                    return item.id !== playlistId;
-                                }),
-                            };
-                        }
-
+                queryClient.setQueryData(queryKey, (prev: InfiniteLoaderCacheData | undefined) => {
+                    if (
+                        !prev ||
+                        !(prev.dataMap instanceof Map) ||
+                        !(prev.idToIndexMap instanceof Map)
+                    ) {
                         return prev;
-                    },
-                );
+                    }
+
+                    const deletedIndex = prev.idToIndexMap.get(playlistId);
+                    if (deletedIndex === undefined) {
+                        return prev;
+                    }
+
+                    const nextDataMap = new Map<number, unknown>();
+                    const nextIdToIndexMap = new Map<string, number>();
+
+                    prev.dataMap.forEach((item, index) => {
+                        if (index === deletedIndex) {
+                            return;
+                        }
+                        const nextIndex = index > deletedIndex ? index - 1 : index;
+                        nextDataMap.set(nextIndex, item);
+                        if (item && typeof item === 'object' && 'id' in item) {
+                            nextIdToIndexMap.set(String((item as { id: unknown }).id), nextIndex);
+                        }
+                    });
+
+                    return {
+                        ...prev,
+                        dataMap: nextDataMap,
+                        idToIndexMap: nextIdToIndexMap,
+                        version: prev.version + 1,
+                    };
+                });
             }
         });
     }
