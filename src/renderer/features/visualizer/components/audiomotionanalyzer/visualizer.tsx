@@ -1,4 +1,4 @@
-import { createRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import styles from './visualizer.module.css';
 
@@ -6,7 +6,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
-import { useAccent, usePlaybackType, useSettingsStore } from '/@/renderer/store';
+import { usePlaybackType, useSettingsStore } from '/@/renderer/store';
 import {
     useFullScreenPlayerStore,
     useFullScreenPlayerStoreActions,
@@ -18,12 +18,12 @@ import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
 const VisualizerInner = () => {
     const { webAudio } = useWebAudio();
-    const canvasRef = createRef<HTMLDivElement>();
-    const accent = useAccent();
+    const canvasRef = useRef<HTMLDivElement>(null);
     const visualizer = useSettingsStore((store) => store.visualizer);
     const playbackType = usePlaybackType();
     const opacity = useSettingsStore((store) => store.visualizer.audiomotionanalyzer.opacity);
     const [motion, setMotion] = useState<any>();
+    const motionRef = useRef<any>(undefined);
     const [libraryLoaded, setLibraryLoaded] = useState(false);
     const AudioMotionAnalyzerRef = useRef<any>(null);
     const pauseTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
@@ -220,6 +220,19 @@ const VisualizerInner = () => {
         [visualizer, transformGradientForVisualizer],
     );
 
+    const latestInitPropsRef = useRef({
+        isCustomGradient,
+        options,
+        registerCustomGradients,
+        visualizer,
+    });
+    latestInitPropsRef.current = {
+        isCustomGradient,
+        options,
+        registerCustomGradients,
+        visualizer,
+    };
+
     useEffect(() => {
         const { context } = webAudio || {};
         const inputNodes = getVisualizerAudioNodes(webAudio, playbackType);
@@ -227,73 +240,72 @@ const VisualizerInner = () => {
         const shouldRunForMpvLoopback =
             playbackType === PlayerType.LOCAL && isPlaying && inputNodes.length > 0;
 
-        let audioMotion: any | undefined;
         if (
             inputNodes.length > 0 &&
             context &&
             canvasRef.current &&
-            !motion &&
+            !motionRef.current &&
             libraryLoaded &&
             (shouldRunForWebPlayback || shouldRunForMpvLoopback)
         ) {
             const AudioMotionAnalyzer = AudioMotionAnalyzerRef.current;
             if (!AudioMotionAnalyzer) return;
 
+            const {
+                isCustomGradient: checkCustomGradient,
+                options: currentOptions,
+                registerCustomGradients: registerGradients,
+                visualizer: currentVisualizer,
+            } = latestInitPropsRef.current;
+
             // Reset gradients registered flag on new instance
             setGradientsRegistered(false);
 
             // Create options without custom gradients on first init
-            const initOptions: any = { ...options };
+            const initOptions: any = { ...currentOptions };
 
             // Replace custom gradients with default 'classic' for initial setup
-            if (visualizer.type === 'audiomotionanalyzer') {
-                const ama = visualizer.audiomotionanalyzer;
-                if (isCustomGradient(ama.gradient)) {
+            if (currentVisualizer.type === 'audiomotionanalyzer') {
+                const ama = currentVisualizer.audiomotionanalyzer;
+                if (checkCustomGradient(ama.gradient)) {
                     initOptions.gradient = 'classic';
                 }
-                if (isCustomGradient(ama.gradientLeft)) {
+                if (checkCustomGradient(ama.gradientLeft)) {
                     initOptions.gradientLeft = 'classic';
                 }
-                if (isCustomGradient(ama.gradientRight)) {
+                if (checkCustomGradient(ama.gradientRight)) {
                     initOptions.gradientRight = 'classic';
                 }
             }
 
-            audioMotion = new AudioMotionAnalyzer(canvasRef.current, {
+            const audioMotion = new AudioMotionAnalyzer(canvasRef.current, {
                 ...initOptions,
                 audioCtx: context,
             });
 
             // Register custom gradients (this will set gradientsRegistered to true)
-            registerCustomGradients(audioMotion);
+            registerGradients(audioMotion);
 
+            motionRef.current = audioMotion;
             setMotion(audioMotion);
             for (const node of inputNodes) audioMotion.connectInput(node);
         }
+    }, [playbackType, webAudio, libraryLoaded, isPlaying]);
 
+    // Destroy analyzer only when audio context/playback engine changes or on unmount
+    useEffect(() => {
         return () => {
-            if (motion) {
+            if (motionRef.current) {
                 try {
-                    motion.destroy();
+                    motionRef.current.destroy();
                 } catch {
                     // ignore (e.g. already destroyed by idle timer)
                 }
+                motionRef.current = undefined;
                 setMotion(undefined);
             }
         };
-    }, [
-        accent,
-        canvasRef,
-        registerCustomGradients,
-        playbackType,
-        webAudio,
-        visualizer,
-        options,
-        isCustomGradient,
-        motion,
-        libraryLoaded,
-        isPlaying,
-    ]);
+    }, [playbackType, webAudio]);
 
     // Kill visualizer after 5 seconds of pause
     useEffect(() => {
@@ -308,16 +320,15 @@ const VisualizerInner = () => {
         if (!motion) return;
 
         pauseTimerRef.current = setTimeout(() => {
-            setMotion((current) => {
-                if (current) {
-                    try {
-                        current.destroy();
-                    } catch {
-                        // ignore
-                    }
+            if (motionRef.current) {
+                try {
+                    motionRef.current.destroy();
+                } catch {
+                    // ignore
                 }
-                return undefined;
-            });
+                motionRef.current = undefined;
+            }
+            setMotion(undefined);
             pauseTimerRef.current = undefined;
         }, 5000);
 

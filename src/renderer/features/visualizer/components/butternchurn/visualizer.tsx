@@ -1,4 +1,4 @@
-import { createRef, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './visualizer.module.css';
 
@@ -67,8 +67,8 @@ export async function loadAllButterchurnPresets(): Promise<Record<string, any>> 
 
 const VisualizerInner = () => {
     const { webAudio } = useWebAudio();
-    const canvasRef = createRef<HTMLCanvasElement>();
-    const containerRef = createRef<HTMLDivElement>();
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
     const visualizerRef = useRef<ButterchurnVisualizer | undefined>(undefined);
     const isInitializedRef = useRef(false);
     const [isVisualizerReady, setIsVisualizerReady] = useState(false);
@@ -200,10 +200,13 @@ const VisualizerInner = () => {
         };
 
         let dimensions = getDimensions();
+        let initRafId: number | undefined;
+        let cancelled = false;
 
         // If dimensions are 0, wait for next frame
         if (dimensions.width === 0 || dimensions.height === 0) {
-            requestAnimationFrame(() => {
+            initRafId = requestAnimationFrame(() => {
+                if (cancelled) return;
                 dimensions = getDimensions();
                 if (dimensions.width > 0 && dimensions.height > 0) {
                     initializeVisualizer(dimensions.width, dimensions.height);
@@ -215,7 +218,7 @@ const VisualizerInner = () => {
 
         async function initializeVisualizer(width: number, height: number) {
             const nodes = getVisualizerAudioNodes(webAudio, playbackType);
-            if (!nodes.length || !canvas || !context || !librariesLoaded) return;
+            if (cancelled || !nodes.length || !canvas || !context || !librariesLoaded) return;
 
             canvas.width = width;
             canvas.height = height;
@@ -242,12 +245,21 @@ const VisualizerInner = () => {
                 visualizerRef.current = undefined;
             }
         }
+
+        return () => {
+            cancelled = true;
+            if (initRafId !== undefined) {
+                cancelAnimationFrame(initRafId);
+            }
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [webAudio, playbackType, librariesLoaded, resumeInitGeneration]);
 
     useEffect(() => {
-        // Cleanup on unmount or when webAudio changes
-        cleanupVisualizer();
+        // Cleanup on unmount or when webAudio/playbackType changes
+        return () => {
+            cleanupVisualizer();
+        };
     }, [webAudio, playbackType]);
 
     // Kill visualizer after 5 seconds of pause
@@ -309,7 +321,7 @@ const VisualizerInner = () => {
                 resizeObserverRef.current = undefined;
             }
         };
-    }, [isVisualizerReady, canvasRef, containerRef]);
+    }, [isVisualizerReady]);
 
     // Load initial preset when visualizer is ready
     useEffect(() => {
