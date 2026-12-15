@@ -76,13 +76,16 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
         );
 
         const songDataFromData = useMemo(() => {
+            if (itemsProp != null) {
+                return [];
+            }
             let list = data?.items || [];
             if (searchTerm) {
                 list = searchLibraryItems(list, searchTerm, LibraryItem.SONG);
                 return list;
             }
             return sortSongList(list, query.sortBy, query.sortOrder);
-        }, [data?.items, searchTerm, query.sortBy, query.sortOrder]);
+        }, [itemsProp, data?.items, searchTerm, query.sortBy, query.sortOrder]);
 
         const { setListData } = useListContext();
         const songData = itemsProp ?? songDataFromData;

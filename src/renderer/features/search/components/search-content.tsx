@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
 import {
@@ -42,12 +42,16 @@ export const SearchContent = () => {
 const AlbumSearch = () => {
     const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.ALBUM);
     const [searchParams] = useSearchParams();
+    const queryParam = searchParams.get('query') || '';
 
-    const albumQuery: OverrideAlbumListQuery = {
-        searchTerm: searchParams.get('query') || '',
-        sortBy: AlbumListSort.NAME,
-        sortOrder: SortOrder.ASC,
-    };
+    const albumQuery: OverrideAlbumListQuery = useMemo(
+        () => ({
+            searchTerm: queryParam,
+            sortBy: AlbumListSort.NAME,
+            sortOrder: SortOrder.ASC,
+        }),
+        [queryParam],
+    );
 
     return (
         <AlbumListView
@@ -64,12 +68,16 @@ const AlbumSearch = () => {
 const SongSearch = () => {
     const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.SONG);
     const [searchParams] = useSearchParams();
+    const queryParam = searchParams.get('query') || '';
 
-    const songQuery: OverrideSongListQuery = {
-        searchTerm: searchParams.get('query') || '',
-        sortBy: SongListSort.NAME,
-        sortOrder: SortOrder.ASC,
-    };
+    const songQuery: OverrideSongListQuery = useMemo(
+        () => ({
+            searchTerm: queryParam,
+            sortBy: SongListSort.NAME,
+            sortOrder: SortOrder.ASC,
+        }),
+        [queryParam],
+    );
 
     return (
         <SongListView
@@ -86,12 +94,16 @@ const SongSearch = () => {
 const ArtistSearch = () => {
     const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.ARTIST);
     const [searchParams] = useSearchParams();
+    const queryParam = searchParams.get('query') || '';
 
-    const albumArtistQuery: OverrideAlbumArtistListQuery = {
-        searchTerm: searchParams.get('query') || '',
-        sortBy: AlbumArtistListSort.NAME,
-        sortOrder: SortOrder.ASC,
-    };
+    const albumArtistQuery: OverrideAlbumArtistListQuery = useMemo(
+        () => ({
+            searchTerm: queryParam,
+            sortBy: AlbumArtistListSort.NAME,
+            sortOrder: SortOrder.ASC,
+        }),
+        [queryParam],
+    );
 
     return (
         <AlbumArtistListView

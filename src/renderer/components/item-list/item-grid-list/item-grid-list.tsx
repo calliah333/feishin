@@ -496,6 +496,12 @@ const BaseItemGridList = ({
         return createThrottledSetTableMeta(itemsPerRow, rows?.length, size);
     }, [itemsPerRow, rows?.length, size]);
 
+    useEffect(() => {
+        return () => {
+            throttledSetTableMeta.cancel();
+        };
+    }, [throttledSetTableMeta]);
+
     useLayoutEffect(() => {
         const container = rootRef.current;
         if (!container) return;
@@ -702,7 +708,7 @@ const BaseItemGridList = ({
                                 rangeItem &&
                                 typeof rangeItem === 'object' &&
                                 '_serverId' in rangeItem &&
-                                'itemType' in rangeItem &&
+                                '_itemType' in rangeItem &&
                                 internalState.extractRowId(rangeItem)
                             ) {
                                 rangeItems.push(
@@ -711,7 +717,7 @@ const BaseItemGridList = ({
                             }
                         }
 
-                        // Add range items to selection (matching shift+click behavior)
+                        // Add range items to selection (matching shift+click behavior) in O(N)
                         const currentSelected = internalState.getSelected();
                         const newSelected: ItemListStateItemWithRequiredProperties[] = [
                             ...currentSelected.filter(
@@ -719,15 +725,17 @@ const BaseItemGridList = ({
                                     typeof item === 'object' && item !== null,
                             ),
                         ];
+                        const selectedRowIds = new Set<string>();
+                        for (const selected of newSelected) {
+                            const selectedRowId = internalState.extractRowId(selected);
+                            if (selectedRowId) {
+                                selectedRowIds.add(selectedRowId);
+                            }
+                        }
                         rangeItems.forEach((rangeItem) => {
                             const rangeRowId = internalState.extractRowId(rangeItem);
-                            if (
-                                rangeRowId &&
-                                !newSelected.some(
-                                    (selected) =>
-                                        internalState.extractRowId(selected) === rangeRowId,
-                                )
-                            ) {
+                            if (rangeRowId && !selectedRowIds.has(rangeRowId)) {
+                                selectedRowIds.add(rangeRowId);
                                 newSelected.push(rangeItem);
                             }
                         });
@@ -829,8 +837,8 @@ const BaseItemGridList = ({
                         itemCount={resolvedItemCount}
                         itemType={itemType}
                         onRangeChanged={onRangeChanged}
-                        onScroll={onScroll ?? (() => {})}
-                        onScrollEnd={onScrollEnd ?? (() => {})}
+                        onScroll={onScroll}
+                        onScrollEnd={onScrollEnd}
                         outerRef={outerRef}
                         ref={listRef}
                         rows={rows}

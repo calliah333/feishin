@@ -3011,7 +3011,7 @@ export const useSettingsForExport = (): SettingsState & { version: number } =>
             ...otherSettings,
             version: getSettingsStoreVersion(),
         };
-    });
+    }, shallow);
 
 export const migrateSettings = (settings: SettingsState, settingsVersion: number): SettingsState =>
     useSettingsStore.persist.getOptions().migrate!(settings, settingsVersion) as SettingsState;

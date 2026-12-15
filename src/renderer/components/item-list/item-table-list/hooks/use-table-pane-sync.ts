@@ -307,17 +307,12 @@ export const useTablePaneSync = ({
                     return false;
                 }
 
-                // Right pane is the visible scrollbar host, but the main pane must also
+                // Right pane is the visible scrollbar host, and the main pane must
                 // accept programmatic scrollTop sync before listeners are attached.
-                const rowOverflowY = getComputedStyle(row).overflowY;
-                return (
-                    pinnedRight.scrollHeight > pinnedRight.clientHeight &&
-                    row.scrollHeight > row.clientHeight &&
-                    rowOverflowY !== 'visible'
-                );
+                return getComputedStyle(row).overflowY !== 'visible';
             }
 
-            return row.scrollHeight > 0;
+            return true;
         };
 
         const setupScrollSync = () => {
@@ -419,6 +414,13 @@ export const useTablePaneSync = ({
                 scrollTimeouts.set(element, timeout);
             };
 
+            const isScrolling = {
+                header: false,
+                pinnedLeft: false,
+                pinnedRight: false,
+                row: false,
+            };
+
             const syncScroll = (e: HTMLElementEventMap['scroll']) => {
                 const currentElement = e.currentTarget as HTMLDivElement;
                 markElementAsScrolling(currentElement);
@@ -441,13 +443,6 @@ export const useTablePaneSync = ({
 
                 const scrollTop = currentElement.scrollTop;
                 const scrollLeft = currentElement.scrollLeft;
-
-                const isScrolling = {
-                    header: false,
-                    pinnedLeft: false,
-                    pinnedRight: false,
-                    row: false,
-                };
 
                 const hasRightPinnedColumns = pinnedRightColumnCount > 0;
 
@@ -513,23 +508,24 @@ export const useTablePaneSync = ({
                 }
             };
 
+            const passiveOptions: AddEventListenerOptions = { passive: true };
             if (header) {
-                header.addEventListener('pointermove', setActiveElement);
-                header.addEventListener('wheel', setActiveElementFromWheel);
-                header.addEventListener('scroll', syncScroll);
+                header.addEventListener('pointermove', setActiveElement, passiveOptions);
+                header.addEventListener('wheel', setActiveElementFromWheel, passiveOptions);
+                header.addEventListener('scroll', syncScroll, passiveOptions);
             }
-            row.addEventListener('pointermove', setActiveElement);
-            row.addEventListener('wheel', setActiveElementFromWheel);
-            row.addEventListener('scroll', syncScroll);
+            row.addEventListener('pointermove', setActiveElement, passiveOptions);
+            row.addEventListener('wheel', setActiveElementFromWheel, passiveOptions);
+            row.addEventListener('scroll', syncScroll, passiveOptions);
             if (pinnedLeft) {
-                pinnedLeft.addEventListener('pointermove', setActiveElement);
-                pinnedLeft.addEventListener('wheel', setActiveElementFromWheel);
-                pinnedLeft.addEventListener('scroll', syncScroll);
+                pinnedLeft.addEventListener('pointermove', setActiveElement, passiveOptions);
+                pinnedLeft.addEventListener('wheel', setActiveElementFromWheel, passiveOptions);
+                pinnedLeft.addEventListener('scroll', syncScroll, passiveOptions);
             }
             if (pinnedRight) {
-                pinnedRight.addEventListener('pointermove', setActiveElement);
-                pinnedRight.addEventListener('wheel', setActiveElementFromWheel);
-                pinnedRight.addEventListener('scroll', syncScroll);
+                pinnedRight.addEventListener('pointermove', setActiveElement, passiveOptions);
+                pinnedRight.addEventListener('wheel', setActiveElementFromWheel, passiveOptions);
+                pinnedRight.addEventListener('scroll', syncScroll, passiveOptions);
             }
 
             let heightSyncDebounceTimeout: NodeJS.Timeout | null = null;

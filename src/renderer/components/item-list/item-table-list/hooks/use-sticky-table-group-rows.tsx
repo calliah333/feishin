@@ -49,33 +49,40 @@ export const useStickyTableGroupRows = ({
         return windowBarStyle === Platform.WINDOWS || windowBarStyle === Platform.MACOS ? 95 : 65;
     }, [windowBarStyle, shouldShowStickyHeader, stickyHeaderTop, headerHeight]);
 
-    // Calculate group row indexes
-    const groupRowIndexes = useMemo(() => {
+    // Precompute group row positions in a single O(N) pass so scroll updates are O(log G)
+    const groupRowPositions = useMemo(() => {
         if (!groups || groups.length === 0) {
             return [];
         }
 
-        const indexes: GroupRowInfo[] = [];
+        const positions: Array<{ groupIndex: number; groupRowHeight: number; rowTop: number }> = [];
         let cumulativeDataIndex = 0;
         const headerOffset = 1; // Assuming header is enabled
+        let runningTop = headerHeight;
+        let currentRow = 0;
 
         groups.forEach((group, groupIndex) => {
             const groupHeaderIndex = headerOffset + cumulativeDataIndex + groupIndex;
-            indexes.push({
+            while (currentRow < groupHeaderIndex) {
+                runningTop += getRowHeight(currentRow);
+                currentRow++;
+            }
+            const groupRowHeight = getRowHeight(groupHeaderIndex);
+            positions.push({
                 groupIndex,
-                rowIndex: groupHeaderIndex,
+                groupRowHeight,
+                rowTop: runningTop,
             });
             cumulativeDataIndex += group.itemCount;
         });
 
-        return indexes;
-    }, [groups]);
+        return positions;
+    }, [groups, getRowHeight, headerHeight]);
 
     useEffect(() => {
         if (
             !enabled ||
-            !groups ||
-            groups.length === 0 ||
+            groupRowPositions.length === 0 ||
             !mainGridRef.current ||
             !containerRef.current
         ) {
@@ -90,7 +97,19 @@ export const useStickyTableGroupRows = ({
             return;
         }
 
-        const updateStickyGroup = () => {
+        const updateStickyGroup = (event?: Event) => {
+            if (event && event.type === 'scroll' && event.target !== mainGrid) {
+                if (
+                    event.target &&
+                    event.target !== document &&
+                    event.target !== window &&
+                    containerRef.current &&
+                    !(event.target as Node).contains(containerRef.current)
+                ) {
+                    return;
+                }
+            }
+
             const scrollTop = mainGrid.scrollTop || 0;
             const containerRect = containerRef.current?.getBoundingClientRect();
 
@@ -98,52 +117,25 @@ export const useStickyTableGroupRows = ({
                 return;
             }
 
-            // Calculate the sticky threshold position
-            // The sticky group row should appear when a group row scrolls past this position
-            // stickyTop already accounts for window bar style and sticky header offset
             const containerTop = containerRect.top;
-            const baseStickyPosition = stickyTop; // Base position (window bar + sticky header if showing)
+            const baseStickyPosition = stickyTop;
 
-            // Find which group row should be sticky
-            // We want to show the current group as soon as its row reaches the sticky position
-            // This way it updates "on scroll" when scrolling into a new group section
+            // Binary search for the last group whose rowViewportTop <= baseStickyPosition + groupRowHeight
+            let low = 0;
+            let high = groupRowPositions.length - 1;
             let targetGroupIndex: null | number = null;
 
-            // Iterate forward through groups to find which one is at or about to reach the sticky position
-            for (let i = 0; i < groupRowIndexes.length; i++) {
-                const { groupIndex, rowIndex } = groupRowIndexes[i];
-
-                // Calculate the top position of this group row relative to the grid scroll
-                let rowTop = headerHeight;
-                for (let r = 0; r < rowIndex; r++) {
-                    rowTop += getRowHeight(r);
-                }
-
-                // Calculate where this row would be in the viewport (absolute position from top of viewport)
+            while (low <= high) {
+                const mid = (low + high) >> 1;
+                const { groupIndex, groupRowHeight, rowTop } = groupRowPositions[mid];
                 const rowViewportTop = containerTop + rowTop - scrollTop;
-
-                // Get the height of this group row to account for its own offset
-                // Use getRowHeight to get the actual row height for the group header row
-                const groupRowHeight = getRowHeight(rowIndex);
-
-                // Calculate the sticky position accounting for the sticky group row's own height
-                // Similar to how stickyTop accounts for sticky header height, we add the group row height
                 const stickyPosition = baseStickyPosition + groupRowHeight;
 
-                // Check if this group row has reached or is about to reach the sticky position
-                // The sticky group row appears at baseStickyPosition, but we check when the actual group row
-                // reaches baseStickyPosition + groupRowHeight to account for the sticky group row's own height
                 if (rowViewportTop <= stickyPosition) {
-                    // This group has reached the sticky position, so show this group
                     targetGroupIndex = groupIndex;
-                    // Don't break here - continue checking to see if a later group should replace it
+                    low = mid + 1;
                 } else {
-                    // This group hasn't reached the sticky position yet
-                    // If we already found a target group, keep it and stop
-                    // Otherwise, no group should be sticky yet
-                    if (targetGroupIndex !== null) {
-                        break;
-                    }
+                    high = mid - 1;
                 }
             }
 
@@ -158,7 +150,7 @@ export const useStickyTableGroupRows = ({
         updateStickyGroup();
 
         mainGrid.addEventListener('scroll', updateStickyGroup, { passive: true });
-        window.addEventListener('scroll', updateStickyGroup, true);
+        window.addEventListener('scroll', updateStickyGroup, { capture: true, passive: true });
         window.addEventListener('resize', updateStickyGroup);
 
         return () => {
@@ -166,16 +158,7 @@ export const useStickyTableGroupRows = ({
             window.removeEventListener('scroll', updateStickyGroup, true);
             window.removeEventListener('resize', updateStickyGroup);
         };
-    }, [
-        enabled,
-        groups,
-        groupRowIndexes,
-        mainGridRef,
-        containerRef,
-        getRowHeight,
-        headerHeight,
-        stickyTop,
-    ]);
+    }, [enabled, groupRowPositions, mainGridRef, containerRef, stickyTop]);
 
     const shouldShowStickyGroupRow = useMemo(() => {
         return enabled && stickyGroupIndex !== null && isTableInView;

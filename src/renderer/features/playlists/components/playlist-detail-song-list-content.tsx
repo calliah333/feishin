@@ -187,16 +187,21 @@ export const PlaylistDetailSongListEdit = ({ data }: { data: PlaylistSongListRes
                     return prev;
                 }
 
-                // Remove all source IDs from their current positions
-                const idsWithoutSources = currentIds.filter(
-                    (id) => !payload.sourceIds.includes(id),
-                );
+                // Remove all source IDs from their current positions in O(N + S)
+                const sourceIdSet = new Set(payload.sourceIds);
+                const idsWithoutSources: string[] = [];
+                let sourcesBeforeTarget = 0;
 
-                // Calculate the insertion index based on the original target position
-                const sourcesBeforeTarget = payload.sourceIds.filter((id) => {
-                    const sourceIndex = currentIds.indexOf(id);
-                    return sourceIndex !== -1 && sourceIndex < targetIndex;
-                }).length;
+                for (let i = 0; i < currentIds.length; i++) {
+                    const id = currentIds[i];
+                    if (sourceIdSet.has(id)) {
+                        if (i < targetIndex) {
+                            sourcesBeforeTarget++;
+                        }
+                    } else {
+                        idsWithoutSources.push(id);
+                    }
+                }
 
                 // Calculate the insert index in the filtered list
                 const insertIndexInFiltered =
