@@ -85,8 +85,20 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
     const player2Ref = useRef<null | ReactPlayer>(null);
     const networkRetryCount1 = useRef(0);
     const networkRetryCount2 = useRef(0);
+    const networkRetryTimeout1 = useRef<null | ReturnType<typeof setTimeout>>(null);
+    const networkRetryTimeout2 = useRef<null | ReturnType<typeof setTimeout>>(null);
     const [ReactPlayerComponent, setReactPlayerComponent] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
+
+    const clearRetryTimeout = useCallback(
+        (timeoutRef: RefObject<null | ReturnType<typeof setTimeout>>) => {
+            if (timeoutRef.current !== null) {
+                clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
+            }
+        },
+        [],
+    );
 
     useEffect(() => {
         let isMounted = true;
@@ -124,6 +136,8 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
             setInternalVolume2(Math.min(1, internalVolume2 + by / 100));
         },
         pause() {
+            clearRetryTimeout(networkRetryTimeout1);
+            clearRetryTimeout(networkRetryTimeout2);
             player1Ref.current?.getInternalPlayer()?.pause();
             player2Ref.current?.getInternalPlayer()?.pause();
         },
@@ -199,6 +213,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
         onEnded: () => void,
         onErrorPause: () => void,
         networkRetryCountRef: React.RefObject<number>,
+        networkRetryTimeoutRef: React.RefObject<null | ReturnType<typeof setTimeout>>,
     ) => {
         return ({ target }: ErrorEvent) => {
             const { current: player } = playerRef;
@@ -224,7 +239,12 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                         retryCount: networkRetryCountRef.current,
                     });
                     const audio = target;
-                    setTimeout(() => {
+                    clearRetryTimeout(networkRetryTimeoutRef);
+                    networkRetryTimeoutRef.current = setTimeout(() => {
+                        networkRetryTimeoutRef.current = null;
+                        if (playerRef.current?.getInternalPlayer() !== audio) {
+                            return;
+                        }
                         pauseBothPlayers();
                         audio.load();
                         audio.play().catch(() => {
@@ -243,6 +263,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                 return;
             }
 
+            clearRetryTimeout(networkRetryTimeoutRef);
             pauseBothPlayers();
             if (code === MediaError.MEDIA_ERR_DECODE) {
                 logger.error('Playback decode error, skipping track', {
@@ -266,12 +287,26 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
 
     useEffect(() => {
         networkRetryCount1.current = 0;
-        networkRetryCount2.current = 0;
-    }, [src1, src2]);
+        clearRetryTimeout(networkRetryTimeout1);
+    }, [clearRetryTimeout, src1]);
 
-    // When not playing, always pause both players — even during a transition
+    useEffect(() => {
+        networkRetryCount2.current = 0;
+        clearRetryTimeout(networkRetryTimeout2);
+    }, [clearRetryTimeout, src2]);
+
+    useEffect(() => {
+        return () => {
+            clearRetryTimeout(networkRetryTimeout1);
+            clearRetryTimeout(networkRetryTimeout2);
+        };
+    }, [clearRetryTimeout]);
+
+    // When not playing, always pause both players - even during a transition
     useEffect(() => {
         if (playerStatus !== PlayerStatus.PLAYING) {
+            clearRetryTimeout(networkRetryTimeout1);
+            clearRetryTimeout(networkRetryTimeout2);
             pauseBothPlayers();
             return;
         }
@@ -283,7 +318,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
         } else {
             player1Ref.current?.getInternalPlayer()?.pause();
         }
-    }, [isTransitioning, playerNum, playerStatus, pauseBothPlayers]);
+    }, [clearRetryTimeout, isTransitioning, playerNum, playerStatus, pauseBothPlayers]);
 
     useEffect(() => {
         const player1 = player1Ref.current?.getInternalPlayer();
@@ -339,6 +374,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                     () => onEndedPlayer1(),
                     onErrorPause,
                     networkRetryCount1,
+                    networkRetryTimeout1,
                 )}
                 onProgress={onProgressPlayer1}
                 onReady={handleOnReadyPlayer1}
@@ -365,6 +401,7 @@ export const WebPlayerEngine = (props: WebPlayerEngineProps) => {
                     () => onEndedPlayer2(),
                     onErrorPause,
                     networkRetryCount2,
+                    networkRetryTimeout2,
                 )}
                 onProgress={onProgressPlayer2}
                 onReady={handleOnReadyPlayer2}

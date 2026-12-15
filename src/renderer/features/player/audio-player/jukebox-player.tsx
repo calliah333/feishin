@@ -90,6 +90,13 @@ export function JukeboxPlayer() {
         [debouncedSeekToTimestamp, debouncedSetVolume, player],
     );
 
+    const handleTick = useCallback(
+        (positionSeconds: number) => {
+            setTimestamp(Math.floor(positionSeconds));
+        },
+        [setTimestamp],
+    );
+
     return (
         <JukeboxPlayerEngine
             currentTrackId={currentTrackId}
@@ -98,9 +105,7 @@ export function JukeboxPlayer() {
             nextTrackId={nextTrackId}
             onEnded={mediaAutoNext}
             onServerStateSynced={handleServerStateSynced}
-            onTick={(positionSeconds) => {
-                setTimestamp(Math.floor(positionSeconds));
-            }}
+            onTick={handleTick}
             playerRef={playerRef}
             playerStatus={status}
             serverId={serverId}
