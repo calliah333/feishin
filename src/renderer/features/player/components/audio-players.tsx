@@ -200,7 +200,7 @@ const AudioPlayersContent = ({
             return;
         }
 
-        mpvPlayerListener.rendererPlayerFallback((isFallback: boolean) => {
+        return mpvPlayerListener.rendererPlayerFallback((isFallback: boolean) => {
             if (isFallback) {
                 logger.warn('Playback engine fell back to web');
             } else {

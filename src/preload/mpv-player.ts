@@ -1,5 +1,7 @@
 import { ipcRenderer } from 'electron';
 
+import { onIpc } from './ipc';
+
 import { PlayerData } from '/@/shared/types/domain-types';
 
 const initialize = (data: { extraParameters?: string[]; properties?: Record<string, any> }) => {
@@ -102,93 +104,68 @@ const getAudioDevices = async () => {
     return ipcRenderer.invoke('player-get-audio-devices');
 };
 
-const rendererTrackEnded = (cb: () => void) => {
-    ipcRenderer.on('renderer-player-track-ended', () => cb());
-};
+const rendererTrackEnded = (cb: () => void) => onIpc('renderer-player-track-ended', () => cb());
 
-const rendererAutoNext = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-auto-next', (_, data) => cb(data));
-};
+const rendererAutoNext = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-auto-next', (_, data) => cb(data));
 
-const rendererCurrentTime = (cb: (data: number) => void) => {
-    ipcRenderer.on('renderer-player-current-time', (_, data) => cb(data));
-};
+const rendererCurrentTime = (cb: (data: number) => void) =>
+    onIpc('renderer-player-current-time', (_, data) => cb(data));
 
-const rendererNext = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-next', (_, data) => cb(data));
-};
+const rendererNext = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-next', (_, data) => cb(data));
 
-const rendererNextAlbum = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-next-album', (_, data) => cb(data));
-};
+const rendererNextAlbum = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-next-album', (_, data) => cb(data));
 
-const rendererPause = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-pause', (_, data) => cb(data));
-};
+const rendererPause = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-pause', (_, data) => cb(data));
 
-const rendererPlay = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-play', (_, data) => cb(data));
-};
+const rendererPlay = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-play', (_, data) => cb(data));
 
-const rendererPlayPause = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-play-pause', (_, data) => cb(data));
-};
+const rendererPlayPause = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-play-pause', (_, data) => cb(data));
 
-const rendererPrevious = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-previous', (_, data) => cb(data));
-};
+const rendererPrevious = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-previous', (_, data) => cb(data));
 
-const rendererPreviousAlbum = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-previous-album', (_, data) => cb(data));
-};
+const rendererPreviousAlbum = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-previous-album', (_, data) => cb(data));
 
-const rendererStop = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-stop', (_, data) => cb(data));
-};
+const rendererStop = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-stop', (_, data) => cb(data));
 
-const rendererSkipForward = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-skip-forward', (_, data) => cb(data));
-};
+const rendererSkipForward = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-skip-forward', (_, data) => cb(data));
 
-const rendererSkipBackward = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-skip-backward', (_, data) => cb(data));
-};
+const rendererSkipBackward = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-skip-backward', (_, data) => cb(data));
 
-const rendererVolumeUp = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-volume-up', (_, data) => cb(data));
-};
+const rendererVolumeUp = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-volume-up', (_, data) => cb(data));
 
-const rendererVolumeDown = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-volume-down', (_, data) => cb(data));
-};
+const rendererVolumeDown = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-volume-down', (_, data) => cb(data));
 
-const rendererVolumeMute = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-volume-mute', (_, data) => cb(data));
-};
+const rendererVolumeMute = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-volume-mute', (_, data) => cb(data));
 
-const rendererToggleRepeat = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-toggle-repeat', (_, data) => cb(data));
-};
+const rendererToggleRepeat = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-toggle-repeat', (_, data) => cb(data));
 
-const rendererToggleShuffle = (cb: (data: PlayerData) => void) => {
-    ipcRenderer.on('renderer-player-toggle-shuffle', (_, data) => cb(data));
-};
+const rendererToggleShuffle = (cb: (data: PlayerData) => void) =>
+    onIpc('renderer-player-toggle-shuffle', (_, data) => cb(data));
 
-const rendererQuit = (cb: () => void) => {
-    ipcRenderer.on('renderer-player-quit', () => cb());
-};
+const rendererQuit = (cb: () => void) => onIpc('renderer-player-quit', () => cb());
 
-const rendererError = (cb: (data: string) => void) => {
-    ipcRenderer.on('renderer-player-error', (_, data) => cb(data));
-};
+const rendererError = (cb: (data: string) => void) =>
+    onIpc('renderer-player-error', (_, data) => cb(data));
 
-const rendererPlayerFallback = (cb: (data: boolean) => void) => {
-    ipcRenderer.on('renderer-player-fallback', (_, data) => cb(data));
-};
+const rendererPlayerFallback = (cb: (data: boolean) => void) =>
+    onIpc('renderer-player-fallback', (_, data) => cb(data));
 
-const rendererMpvReconnect = (cb: () => void) => {
-    ipcRenderer.on('renderer-mpv-reconnect', () => cb());
-};
+const rendererMpvReconnect = (cb: () => void) => onIpc('renderer-mpv-reconnect', () => cb());
 
 export const mpvPlayer = {
     autoNext,

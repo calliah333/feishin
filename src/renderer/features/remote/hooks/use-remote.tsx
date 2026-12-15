@@ -12,15 +12,14 @@ import { toast } from '/@/shared/components/toast/toast';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
 const remote = isElectron() ? window.api.remote : null;
-const ipc = isElectron() ? window.api.ipc : null;
 
 export const useRemote = () => {
     const { mediaSeekToTimestamp, mediaSkipForward, setVolume } = usePlayerActions();
 
     const remoteSettings = useRemoteSettings();
     const setRating = useSetRating();
-    const addToFavoritesMutation = useCreateFavorite({});
-    const removeFromFavoritesMutation = useDeleteFavorite({});
+    const { mutate: addToFavorites } = useCreateFavorite({});
+    const { mutate: removeFromFavorites } = useDeleteFavorite({});
 
     const isRemoteEnabled = remoteSettings.enabled;
 
@@ -55,60 +54,58 @@ export const useRemote = () => {
             return;
         }
 
-        remote.requestPosition((data: { position: number }) => {
-            logger.debug('Remote request position received', { position: data.position });
-            const newTime = data.position;
-            mediaSeekToTimestamp(newTime);
-        });
+        const unsubscribes = [
+            remote.requestPosition((data: { position: number }) => {
+                logger.debug('Remote request position received', { position: data.position });
+                const newTime = data.position;
+                mediaSeekToTimestamp(newTime);
+            }),
 
-        remote.requestSeek((data: { offset: number }) => {
-            logger.debug('Remote request seek received', { offset: data.offset });
-            mediaSkipForward(data.offset);
-        });
+            remote.requestSeek((data: { offset: number }) => {
+                logger.debug('Remote request seek received', { offset: data.offset });
+                mediaSkipForward(data.offset);
+            }),
 
-        remote.requestRating((data: { id: string; rating: number; serverId: string }) => {
-            logger.debug('Remote request rating received', {
-                id: data.id,
-                rating: data.rating,
-                serverId: data.serverId,
-            });
-            setRating(data.serverId, [data.id], LibraryItem.SONG, data.rating);
-        });
+            remote.requestRating((data: { id: string; rating: number; serverId: string }) => {
+                logger.debug('Remote request rating received', {
+                    id: data.id,
+                    rating: data.rating,
+                    serverId: data.serverId,
+                });
+                setRating(data.serverId, [data.id], LibraryItem.SONG, data.rating);
+            }),
 
-        remote.requestVolume((data: { volume: number }) => {
-            logger.debug('Remote request volume received', { volume: data.volume });
-            setVolume(data.volume);
-        });
+            remote.requestVolume((data: { volume: number }) => {
+                logger.debug('Remote request volume received', { volume: data.volume });
+                setVolume(data.volume);
+            }),
 
-        remote.requestFavorite((data: { favorite: boolean; id: string; serverId: string }) => {
-            logger.debug('Remote request favorite received', {
-                favorite: data.favorite,
-                id: data.id,
-                serverId: data.serverId,
-            });
-            const mutator = data.favorite ? addToFavoritesMutation : removeFromFavoritesMutation;
-            mutator.mutate({
-                apiClientProps: { serverId: data.serverId },
-                query: {
-                    id: [data.id],
-                    type: LibraryItem.SONG,
-                },
-            });
-        });
+            remote.requestFavorite((data: { favorite: boolean; id: string; serverId: string }) => {
+                logger.debug('Remote request favorite received', {
+                    favorite: data.favorite,
+                    id: data.id,
+                    serverId: data.serverId,
+                });
+                const mutate = data.favorite ? addToFavorites : removeFromFavorites;
+                mutate({
+                    apiClientProps: { serverId: data.serverId },
+                    query: {
+                        id: [data.id],
+                        type: LibraryItem.SONG,
+                    },
+                });
+            }),
+        ];
 
         return () => {
-            ipc?.removeAllListeners('request-position');
-            ipc?.removeAllListeners('request-seek');
-            ipc?.removeAllListeners('request-volume');
-            ipc?.removeAllListeners('request-favorite');
-            ipc?.removeAllListeners('request-rating');
+            unsubscribes.forEach((unsubscribe) => unsubscribe());
         };
     }, [
-        addToFavoritesMutation,
+        addToFavorites,
         isRemoteEnabled,
         mediaSeekToTimestamp,
         mediaSkipForward,
-        removeFromFavoritesMutation,
+        removeFromFavorites,
         setVolume,
         setRating,
     ]);
