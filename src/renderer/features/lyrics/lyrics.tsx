@@ -161,10 +161,6 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     }, [data, indexToUse, preferLocalLyrics]);
 
     const { data: furiganaConvertedLyrics } = useFuriganaLyrics(lyrics?.lyrics, !!enableFurigana);
-    const { data: romajiConvertedLyrics, isFetching: isFetchingRomaji } = useRomajiLyrics(
-        lyrics?.lyrics,
-        !!enableRomaji,
-    );
 
     const rawSyncedLyrics = useMemo(() => {
         if (!synced || !lyrics || !('lyrics' in lyrics) || !Array.isArray(lyrics.lyrics)) {
@@ -264,6 +260,11 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         !!rawSyncedLyrics &&
         lyricsHasWordCues(rawSyncedLyrics) &&
         !useServerPronunciation;
+
+    const { data: romajiConvertedLyrics, isFetching: isFetchingRomaji } = useRomajiLyrics(
+        lyrics?.lyrics,
+        !!enableRomaji && !useServerPronunciation && !shouldGenerateSyncedRomaji,
+    );
 
     const { data: syncedRomajiLyrics, isFetching: isFetchingSyncedRomaji } = useSyncedRomajiLyrics(
         rawSyncedLyrics,
@@ -392,8 +393,17 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         await queryClient.invalidateQueries({ queryKey: lyricsKey });
     }, [currentSong, lyricsKey]);
 
+    const translationRequestIdRef = useRef(0);
+
+    useEffect(() => {
+        return () => {
+            translationRequestIdRef.current += 1;
+        };
+    }, []);
+
     const fetchTranslation = useCallback(async () => {
         if (!lyrics || isLyricsDisabled) return;
+        const requestId = ++translationRequestIdRef.current;
         const originalLyrics = Array.isArray(lyrics.lyrics)
             ? lyrics.lyrics.map((line) => getLyricLineText(line)).join('\n')
             : lyrics.lyrics;
@@ -403,6 +413,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
             translationApiProvider,
             translationTargetLanguage,
         );
+        if (translationRequestIdRef.current !== requestId) return;
         setTranslatedLyrics(TranslatedText);
         setShowTranslation(true);
     }, [
@@ -439,6 +450,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     usePlayerEvents(
         {
             onCurrentSongChange: () => {
+                translationRequestIdRef.current += 1;
                 setIndexState(0);
                 setShowTranslation(false);
                 setTranslatedLyrics(null);

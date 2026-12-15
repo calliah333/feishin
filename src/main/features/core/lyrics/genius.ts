@@ -100,7 +100,7 @@ export interface Stats {
 export async function getLyricsBySongId(url: string): Promise<null | string> {
     let result: AxiosResponse<string, any>;
     try {
-        result = await axios.get<string>(url, { responseType: 'text' });
+        result = await axios.get<string>(url, { responseType: 'text', timeout: 10000 });
     } catch (e) {
         log.error('Genius lyrics request got an error!', (e as Error)?.message);
         return null;
@@ -138,6 +138,7 @@ export async function getSearchResults(
                 per_page: '5',
                 q: searchQuery,
             },
+            timeout: 10000,
         });
     } catch (e) {
         log.error('Genius search request got an error!', (e as Error)?.message);

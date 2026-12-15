@@ -81,6 +81,7 @@ export async function getLyricsBySongId(songId: string): Promise<null | string> 
                 lv: '-1',
                 tv: '-1',
             },
+            timeout: 10000,
         });
     } catch (e) {
         log.error('NetEase lyrics request got an error!', e);
@@ -114,6 +115,7 @@ export async function getSearchResults(
                 s: searchQuery,
                 type: '1',
             },
+            timeout: 10000,
         });
     } catch (e) {
         log.error('NetEase search request got an error!', e);
