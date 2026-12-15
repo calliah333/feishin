@@ -314,12 +314,18 @@ export const lyricsQueries = {
                         remoteAuto = null;
 
                         if (remoteAutoPromise) {
-                            void remoteAutoPromise.then((fetchedRemoteAuto) => {
-                                if (signal.aborted || !fetchedRemoteAuto) return;
-                                queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (prev) =>
-                                    prev ? { ...prev, remoteAuto: fetchedRemoteAuto } : prev,
-                                );
-                            });
+                            void remoteAutoPromise
+                                .then((fetchedRemoteAuto) => {
+                                    if (signal.aborted || !fetchedRemoteAuto) return;
+                                    queryClient.setQueryData<LyricsQueryResult>(
+                                        lyricsKey,
+                                        (prev) =>
+                                            prev
+                                                ? { ...prev, remoteAuto: fetchedRemoteAuto }
+                                                : prev,
+                                    );
+                                })
+                                .catch(() => {});
                         }
                     } else {
                         [remoteAuto, overrideData] = await Promise.all([

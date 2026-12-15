@@ -131,7 +131,7 @@ const getRemoteLyrics = async (song: Song) => {
 
     const params: LyricSearchQuery = {
         album: song.album || song.name,
-        artist: song.artists[0].name,
+        artist: song.artists?.[0]?.name || song.artistName || '',
         duration: song.duration / 1000.0,
         name: song.name,
     };

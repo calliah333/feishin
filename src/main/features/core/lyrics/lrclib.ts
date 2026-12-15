@@ -46,7 +46,9 @@ export async function getLyricsBySongId(songId: string): Promise<null | string> 
     let result: AxiosResponse<LrcLibTrackResponse, any>;
 
     try {
-        result = await axios.get<LrcLibTrackResponse>(`${FETCH_URL}/${songId}`);
+        result = await axios.get<LrcLibTrackResponse>(`${FETCH_URL}/${songId}`, {
+            timeout: TIMEOUT_MS,
+        });
     } catch (e) {
         log.error('LrcLib lyrics request got an error!', (e as Error)?.message);
         return null;
@@ -71,6 +73,7 @@ export async function getSearchResults(
             params: {
                 q: searchQuery,
             },
+            timeout: TIMEOUT_MS,
         });
     } catch (e) {
         log.error('LrcLib search request got an error!', (e as Error)?.message);
