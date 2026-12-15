@@ -1,5 +1,3 @@
-import { PROPERTIES } from 'taglib-wasm';
-
 /** Tags pinned to the top of the editor table (most frequently edited). */
 export const FIELD_PRIORITY: readonly string[] = [
     'title',
@@ -21,7 +19,75 @@ export interface KnownTag {
 export type TagFieldType = 'boolean' | 'number' | 'string' | 'textarea';
 
 /**
- * Per-key type overrides and extras. Keys absent from PROPERTIES are appended as
+ * Static subset of taglib-wasm's PROPERTIES dictionary (key + field type).
+ * Inlined here so renderer/web bundles do not pull in the taglib-wasm runtime.
+ */
+const TAGLIB_PROPERTIES: Record<string, { key: string; type: TagFieldType }> = {
+    acoustidFingerprint: { key: 'ACOUSTID_FINGERPRINT', type: 'string' },
+    acoustidId: { key: 'ACOUSTID_ID', type: 'string' },
+    album: { key: 'ALBUM', type: 'string' },
+    albumArtist: { key: 'ALBUMARTIST', type: 'string' },
+    albumArtistSort: { key: 'ALBUMARTISTSORT', type: 'string' },
+    albumSort: { key: 'ALBUMSORT', type: 'string' },
+    appleSoundCheck: { key: 'ITUNNORM', type: 'string' },
+    artist: { key: 'ARTIST', type: 'string' },
+    artistSort: { key: 'ARTISTSORT', type: 'string' },
+    asin: { key: 'ASIN', type: 'string' },
+    barcode: { key: 'BARCODE', type: 'string' },
+    bpm: { key: 'BPM', type: 'string' },
+    catalogNumber: { key: 'CATALOGNUMBER', type: 'string' },
+    comment: { key: 'COMMENT', type: 'string' },
+    compilation: { key: 'COMPILATION', type: 'boolean' },
+    composer: { key: 'COMPOSER', type: 'string' },
+    composerSort: { key: 'COMPOSERSORT', type: 'string' },
+    conductor: { key: 'CONDUCTOR', type: 'string' },
+    copyright: { key: 'COPYRIGHT', type: 'string' },
+    date: { key: 'DATE', type: 'string' },
+    discNumber: { key: 'DISCNUMBER', type: 'string' },
+    encodedBy: { key: 'ENCODEDBY', type: 'string' },
+    encoding: { key: 'ENCODING', type: 'string' },
+    genre: { key: 'GENRE', type: 'string' },
+    grouping: { key: 'GROUPING', type: 'string' },
+    involvedPeople: { key: 'INVOLVEDPEOPLE', type: 'string' },
+    isrc: { key: 'ISRC', type: 'string' },
+    label: { key: 'LABEL', type: 'string' },
+    language: { key: 'LANGUAGE', type: 'string' },
+    lyricist: { key: 'LYRICIST', type: 'string' },
+    lyrics: { key: 'LYRICS', type: 'string' },
+    media: { key: 'MEDIA', type: 'string' },
+    mood: { key: 'MOOD', type: 'string' },
+    musicbrainzArtistId: { key: 'MUSICBRAINZ_ARTISTID', type: 'string' },
+    musicbrainzReleaseArtistId: { key: 'MUSICBRAINZ_ALBUMARTISTID', type: 'string' },
+    musicbrainzReleaseGroupId: { key: 'MUSICBRAINZ_RELEASEGROUPID', type: 'string' },
+    musicbrainzReleaseId: { key: 'MUSICBRAINZ_ALBUMID', type: 'string' },
+    musicbrainzReleaseTrackId: { key: 'MUSICBRAINZ_RELEASETRACKID', type: 'string' },
+    musicbrainzTrackId: { key: 'MUSICBRAINZ_TRACKID', type: 'string' },
+    musicbrainzWorkId: { key: 'MUSICBRAINZ_WORKID', type: 'string' },
+    originalAlbum: { key: 'ORIGINALALBUM', type: 'string' },
+    originalArtist: { key: 'ORIGINALARTIST', type: 'string' },
+    originalDate: { key: 'ORIGINALDATE', type: 'string' },
+    podcastId: { key: 'PODCASTID', type: 'string' },
+    podcastUrl: { key: 'PODCASTURL', type: 'string' },
+    producer: { key: 'PRODUCER', type: 'string' },
+    publisher: { key: 'PUBLISHER', type: 'string' },
+    radioStationOwner: { key: 'RADIOSTATIONOWNER', type: 'string' },
+    remixedBy: { key: 'REMIXER', type: 'string' },
+    replayGainAlbumGain: { key: 'REPLAYGAIN_ALBUM_GAIN', type: 'string' },
+    replayGainAlbumPeak: { key: 'REPLAYGAIN_ALBUM_PEAK', type: 'string' },
+    replayGainTrackGain: { key: 'REPLAYGAIN_TRACK_GAIN', type: 'string' },
+    replayGainTrackPeak: { key: 'REPLAYGAIN_TRACK_PEAK', type: 'string' },
+    script: { key: 'SCRIPT', type: 'string' },
+    subtitle: { key: 'SUBTITLE', type: 'string' },
+    title: { key: 'TITLE', type: 'string' },
+    titleSort: { key: 'TITLESORT', type: 'string' },
+    totalDiscs: { key: 'DISCTOTAL', type: 'string' },
+    totalTracks: { key: 'TRACKTOTAL', type: 'string' },
+    trackNumber: { key: 'TRACKNUMBER', type: 'string' },
+    work: { key: 'WORK', type: 'string' },
+};
+
+/**
+ * Per-key type overrides and extras. Keys absent from TAGLIB_PROPERTIES are appended as
  * extra entries.
  */
 const TAG_CONFIG: Record<string, { type?: TagFieldType }> = {
@@ -56,18 +122,18 @@ const TAG_CONFIG: Record<string, { type?: TagFieldType }> = {
     trackNumber: {},
 };
 
-/** Field definitions derived from taglib-wasm's PROPERTIES plus any extras in TAG_CONFIG. */
+/** Field definitions derived from TAGLIB_PROPERTIES plus any extras in TAG_CONFIG. */
 export const KNOWN_TAGS: KnownTag[] = [
-    ...Object.entries(PROPERTIES).map(([key, prop]) => {
+    ...Object.entries(TAGLIB_PROPERTIES).map(([key, prop]) => {
         const cfg = TAG_CONFIG[key];
         return {
             key,
             tagName: prop.key,
-            type: cfg?.type ?? (prop.type as TagFieldType),
+            type: cfg?.type ?? prop.type,
         };
     }),
     ...Object.entries(TAG_CONFIG)
-        .filter(([key]) => !(key in PROPERTIES))
+        .filter(([key]) => !(key in TAGLIB_PROPERTIES))
         .map(([key, cfg]) => ({
             key,
             tagName: key,

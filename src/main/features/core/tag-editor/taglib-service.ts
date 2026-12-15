@@ -1,5 +1,6 @@
 import type { ArtworkKind, ArtworkOp, BatchFileError, TagValue } from '/@/shared/types/tag-editor';
 
+import { createHash } from 'crypto';
 import { constants, promises as fsPromises } from 'fs';
 import { PROPERTIES, TagLib } from 'taglib-wasm';
 
@@ -110,7 +111,7 @@ const mapWithConcurrency = async <T>(
  * Reads all tags and artwork from a batch of audio files via taglib-wasm.
  * Returns every tag present on disk — not limited to any known-field list.
  * Values that differ across files are merged to `null` and shown as "(Multiple Values)" in the editor.
- * Artwork bytes are captured from the first successful file; subsequent files only contribute their size for comparison.
+ * Artwork bytes are hashed to deduplicate base64 encoding across files with identical covers.
  */
 export async function readFilesMetadataBatch(
     filePaths: string[],
@@ -135,8 +136,9 @@ export async function readFilesMetadataBatch(
     const tagSummary: Record<string, null | TagValue> = {};
     const fileTags: Record<string, Record<string, TagValue>> = {};
     const fileArtwork: Record<string, { data: string; mimeType: string }> = {};
+    const encodedArtworkCache = new Map<string, string>();
     let artworkKind = 'none' as ArtworkKind;
-    let artworkByteSize: number | undefined;
+    let artworkHash: string | undefined;
     let artworkData: string | undefined;
     let artworkMimeType: string | undefined;
     let readCount = 0;
@@ -167,11 +169,21 @@ export async function readFilesMetadataBatch(
                     const pictures = file.getPictures();
                     const frontCover = pictures.find((p) => p.type === 'FrontCover') ?? pictures[0];
                     const hasCoverArt = frontCover !== undefined;
-                    const picSize = hasCoverArt ? frontCover.data.length : undefined;
+                    let coverHash: string | undefined;
 
                     if (frontCover) {
+                        coverHash = createHash('sha1').update(frontCover.data).digest('hex');
+                        let encoded = encodedArtworkCache.get(coverHash);
+                        if (encoded === undefined) {
+                            encoded = Buffer.from(
+                                frontCover.data.buffer,
+                                frontCover.data.byteOffset,
+                                frontCover.data.byteLength,
+                            ).toString('base64');
+                            encodedArtworkCache.set(coverHash, encoded);
+                        }
                         fileArtwork[filePath] = {
-                            data: Buffer.from(frontCover.data).toString('base64'),
+                            data: encoded,
                             mimeType: frontCover.mimeType,
                         };
                     }
@@ -179,7 +191,7 @@ export async function readFilesMetadataBatch(
                     if (readCount === 0) {
                         Object.assign(tagSummary, normalized);
                         artworkKind = hasCoverArt ? 'common' : 'none';
-                        artworkByteSize = picSize;
+                        artworkHash = coverHash;
                         if (frontCover) {
                             artworkData = fileArtwork[filePath].data;
                             artworkMimeType = frontCover.mimeType;
@@ -198,7 +210,7 @@ export async function readFilesMetadataBatch(
                         if (artworkKind !== 'mixed') {
                             if (
                                 hasCoverArt !== (artworkKind === 'common') ||
-                                picSize !== artworkByteSize
+                                coverHash !== artworkHash
                             ) {
                                 artworkKind = 'mixed';
                             }
