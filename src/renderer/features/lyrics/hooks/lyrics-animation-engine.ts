@@ -50,6 +50,7 @@ export interface LineData {
     isAnimationPlayStatePlaying: boolean;
     isScrolled: boolean;
     isSelected: boolean;
+    isVisuallyActive: boolean;
     lastAnimSetupAt: number;
     overlayParts: PartData[];
     parts: PartData[];
@@ -59,6 +60,7 @@ export interface LineData {
 
 export interface LyricsData {
     container: HTMLElement;
+    containerHeight: number;
     lineIdPrefix: 'karaoke-line' | 'lyric';
     lines: LineData[];
     syncType: LyricsSyncType;
@@ -242,26 +244,40 @@ const markWordSung = (part: PartData, interpolatedTimeSec: number): void => {
     scheduleSungAnimationCleanup(part.element, part.duration, part.time, interpolatedTimeSec);
 };
 
-const setupPartAnimation = (part: PartData, interpolatedTimeSec: number, now: number): void => {
-    const partTimeDelta = interpolatedTimeSec - part.time;
+const setupPartAnimations = (parts: PartData[], interpolatedTimeSec: number, now: number): void => {
+    if (parts.length === 0) {
+        return;
+    }
 
-    part.element.classList.remove(ANIMATING_CLASS);
-    part.element.classList.remove(PAUSED_CLASS);
-    part.element.style.setProperty(
-        '--karaoke-swipe-delay',
-        `${-partTimeDelta - part.duration * 0.1}s`,
-    );
-    part.element.style.setProperty('--karaoke-anim-delay', `${-partTimeDelta}s`);
-    part.element.classList.add(PRE_ANIMATING_CLASS);
+    for (const part of parts) {
+        const partTimeDelta = interpolatedTimeSec - part.time;
 
-    reflow(part.element);
+        part.element.classList.remove(ANIMATING_CLASS);
+        part.element.classList.remove(PAUSED_CLASS);
+        part.element.style.setProperty(
+            '--karaoke-swipe-delay',
+            `${-partTimeDelta - part.duration * 0.1}s`,
+        );
+        part.element.style.setProperty('--karaoke-anim-delay', `${-partTimeDelta}s`);
+        part.element.classList.add(PRE_ANIMATING_CLASS);
+    }
 
-    part.element.classList.add(ANIMATING_CLASS);
-    part.animationStartTimeMs = now - partTimeDelta * 1000;
-    part.isAnimating = true;
+    reflow(parts[0].element);
+
+    for (const part of parts) {
+        const partTimeDelta = interpolatedTimeSec - part.time;
+
+        part.element.classList.add(ANIMATING_CLASS);
+        part.animationStartTimeMs = now - partTimeDelta * 1000;
+        part.isAnimating = true;
+    }
 };
 
-const animateWordParts = (parts: PartData[], interpolatedTimeSec: number, now: number): void => {
+const animateWordParts = (
+    parts: PartData[],
+    interpolatedTimeSec: number,
+    pendingStarts: PartData[],
+): void => {
     for (const part of parts) {
         const partEnd = part.time + part.duration;
 
@@ -275,7 +291,7 @@ const animateWordParts = (parts: PartData[], interpolatedTimeSec: number, now: n
                 clearWordSungState(part);
             }
         } else if (!part.isAnimating) {
-            setupPartAnimation(part, interpolatedTimeSec, now);
+            pendingStarts.push(part);
         }
     }
 };
@@ -336,6 +352,7 @@ export const buildLyricsDataFromDom = ({
             isAnimationPlayStatePlaying: false,
             isScrolled: false,
             isSelected: false,
+            isVisuallyActive: lineElement.classList.contains(LINE_ACTIVE_CLASS),
             lastAnimSetupAt: 0,
             overlayParts,
             parts,
@@ -356,6 +373,7 @@ export const buildLyricsDataFromDom = ({
 
     return {
         container,
+        containerHeight: container.clientHeight,
         lineIdPrefix,
         lines,
         syncType,
@@ -365,6 +383,7 @@ export const buildLyricsDataFromDom = ({
 export const recalculateLinePositions = (lyricsData: LyricsData): void => {
     const { container, lines } = lyricsData;
     const containerRect = container.getBoundingClientRect();
+    lyricsData.containerHeight = container.clientHeight;
 
     for (const line of lines) {
         const rect = line.element.getBoundingClientRect();
@@ -534,10 +553,11 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
             lineData.isAnimating = false;
             lineData.isSelected = false;
             lineData.isAnimationPlayStatePlaying = false;
+            lineData.isScrolled = false;
 
-            if (lineData.isScrolled) {
+            if (lineData.isVisuallyActive) {
                 lineData.element.classList.remove(LINE_ACTIVE_CLASS);
-                lineData.isScrolled = false;
+                lineData.isVisuallyActive = false;
             }
 
             if (lineData.hasWordCues) {
@@ -578,18 +598,19 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
         return -1;
     }
 
-    const scrollHeight = scrollContainer.getBoundingClientRect().height;
     const activeElems: LineData[] = [];
+    const pendingPartStarts: PartData[] = [];
     let newLyricSelected = timeJumped;
     let activeLineIndex = -1;
 
     if (!isPlaying) {
         for (const lineData of lines) {
             clearLineKaraokeHighlights(lineData, interpolatedTimeSec);
+            lineData.isScrolled = false;
 
-            if (lineData.isScrolled) {
+            if (!isLineSyncMode && lineData.isVisuallyActive) {
                 lineData.element.classList.remove(LINE_ACTIVE_CLASS);
-                lineData.isScrolled = false;
+                lineData.isVisuallyActive = false;
             }
         }
     }
@@ -619,24 +640,27 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
                 lineData.isScrolled = true;
                 onLineActive?.(index);
 
-                if (!isLineSyncMode) {
+                if (!isLineSyncMode && !lineData.isVisuallyActive) {
                     lineData.element.classList.add(LINE_ACTIVE_CLASS);
+                    lineData.isVisuallyActive = true;
                 }
             }
         } else if (lineData.isScrolled) {
             lineData.isScrolled = false;
 
-            if (!isLineSyncMode) {
+            if (!isLineSyncMode && lineData.isVisuallyActive) {
                 lineData.element.classList.remove(LINE_ACTIVE_CLASS);
+                lineData.isVisuallyActive = false;
             }
         }
 
-        if (isLineSyncMode) {
+        if (isLineSyncMode && isVisuallyActive !== lineData.isVisuallyActive) {
             if (isVisuallyActive) {
                 lineData.element.classList.add(LINE_ACTIVE_CLASS);
             } else {
                 lineData.element.classList.remove(LINE_ACTIVE_CLASS);
             }
+            lineData.isVisuallyActive = isVisuallyActive;
         }
 
         if (!isPlaying) {
@@ -655,28 +679,30 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
         if (isLineInRange) {
             lineData.isSelected = true;
 
-            if (lineData.hasWordCues) {
-                resumeWordParts(lineData.parts);
-            } else {
-                lineData.element.classList.remove(PAUSED_CLASS);
-            }
+            if (!lineData.isAnimationPlayStatePlaying) {
+                if (lineData.hasWordCues) {
+                    resumeWordParts(lineData.parts);
+                } else {
+                    lineData.element.classList.remove(PAUSED_CLASS);
+                }
 
-            if (lineData.overlayParts.length) {
-                resumeWordParts(lineData.overlayParts);
-            }
+                if (lineData.overlayParts.length) {
+                    resumeWordParts(lineData.overlayParts);
+                }
 
-            lineData.isAnimationPlayStatePlaying = true;
+                lineData.isAnimationPlayStatePlaying = true;
+            }
 
             if (!lineData.hasWordCues && !lineData.isAnimating) {
                 setupLineAnimation(lineData, interpolatedTimeSec, now);
             }
 
             if (lineData.hasWordCues) {
-                animateWordParts(lineData.parts, interpolatedTimeSec, now);
+                animateWordParts(lineData.parts, interpolatedTimeSec, pendingPartStarts);
             }
 
             if (lineData.overlayParts.length) {
-                animateWordParts(lineData.overlayParts, interpolatedTimeSec, now);
+                animateWordParts(lineData.overlayParts, interpolatedTimeSec, pendingPartStarts);
             }
         } else if (lineData.isSelected) {
             if (lineData.hasWordCues) {
@@ -695,6 +721,10 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
         }
     }
 
+    if (pendingPartStarts.length > 0) {
+        setupPartAnimations(pendingPartStarts, interpolatedTimeSec, now);
+    }
+
     const ss = state.scroll;
     const scrollPausedByUser = ss.scrollResumeTime >= now;
     const canAutoscroll = follow && !scrollPausedByUser;
@@ -706,7 +736,14 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
 
         state.lastActiveElements = activeElems.filter((entry) => playbackTimeSec >= entry.time);
 
-        if (activeElems.length > 0) {
+        const shouldScroll =
+            ss.wasUserScrolling || newLyricSelected || ss.queuedScroll || ss.pendingScroll;
+
+        if (activeElems.length > 0 && shouldScroll) {
+            const scrollHeight =
+                scrollContainer === lyricsData.container && lyricsData.containerHeight > 0
+                    ? lyricsData.containerHeight
+                    : scrollContainer.clientHeight;
             const scrollPosRatio = getFollowScrollPositionRatio(opts.followScrollAlignment);
             const scrollPosOffset = scrollHeight * scrollPosRatio;
             const lastActive = activeElems[activeElems.length - 1];
@@ -732,18 +769,13 @@ export const tickLyricsAnimation = (state: AnimEngineState, opts: TickOptions): 
                 scrollPos = Math.min(scrollPos, lastActive.position);
                 scrollPos = Math.max(0, scrollPos);
 
-                const shouldScroll =
-                    ss.wasUserScrolling || newLyricSelected || ss.queuedScroll || ss.pendingScroll;
                 const canScrollNow = now > ss.nextScrollAllowedTime;
-
-                if (shouldScroll) {
-                    if (canScrollNow) {
-                        ss.queuedScroll = false;
-                        ss.pendingScroll = false;
-                        scrollToPosition(state, scrollContainer, scrollPos, smoothScroll);
-                    } else {
-                        ss.queuedScroll = true;
-                    }
+                if (canScrollNow) {
+                    ss.queuedScroll = false;
+                    ss.pendingScroll = false;
+                    scrollToPosition(state, scrollContainer, scrollPos, smoothScroll);
+                } else {
+                    ss.queuedScroll = true;
                 }
             }
         }
@@ -803,6 +835,7 @@ export const resetLyricsAnimationDom = (lyricsData: LyricsData | null): void => 
         line.isScrolled = false;
         line.isSelected = false;
         line.isAnimating = false;
+        line.isVisuallyActive = false;
 
         for (const part of line.parts) {
             clearPartAnimation(part);
