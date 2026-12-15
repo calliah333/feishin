@@ -5,6 +5,7 @@ import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import React, {
     CSSProperties,
     memo,
+    ReactElement,
     ReactNode,
     Ref,
     RefObject,
@@ -17,12 +18,7 @@ import React, {
     useState,
 } from 'react';
 import AutoSizer from 'react-virtualized-auto-sizer';
-import {
-    FixedSizeList,
-    ListChildComponentProps,
-    ListOnItemsRenderedProps,
-    ListOnScrollProps,
-} from 'react-window';
+import { List, ListImperativeAPI, RowComponentProps, useListRef } from 'react-window-v2';
 
 import styles from './item-grid-list.module.css';
 
@@ -46,6 +42,37 @@ import { useFocusWithin } from '/@/shared/hooks/use-focus-within';
 import { useMergedRef } from '/@/shared/hooks/use-merged-ref';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
+const getInitialScrollOffset = (
+    currentPage: number | undefined,
+    initialTop: ItemGridListProps['initialTop'],
+    tableMeta: { columnCount: number; itemHeight: number; rowCount: number },
+): number => {
+    // When page changes, always start at top (ignore initialTop)
+    if (currentPage !== undefined) {
+        if (currentPage === 0 && initialTop) {
+            if (initialTop.type === 'offset') {
+                return initialTop.to;
+            }
+            const columnCount = tableMeta.columnCount || 1;
+            const itemHeight = tableMeta.itemHeight || 0;
+            const rowIndex = Math.floor(initialTop.to / columnCount);
+            return rowIndex * itemHeight;
+        }
+        return 0;
+    }
+
+    if (!initialTop) return 0;
+
+    if (initialTop.type === 'offset') {
+        return initialTop.to;
+    }
+
+    const columnCount = tableMeta.columnCount || 1;
+    const itemHeight = tableMeta.itemHeight || 0;
+    const rowIndex = Math.floor(initialTop.to / columnCount);
+    return rowIndex * itemHeight;
+};
+
 interface VirtualizedGridListProps {
     _tableMetaVersion: number; // Used to trigger rerenders via React.memo comparison
     controls: ItemControls;
@@ -62,11 +89,11 @@ interface VirtualizedGridListProps {
     internalState: ItemListStateActions;
     itemCount: number;
     itemType: LibraryItem;
+    listElement: HTMLDivElement | null;
+    listRef: Ref<ListImperativeAPI>;
     onRangeChanged?: ItemGridListProps['onRangeChanged'];
     onScroll?: ItemGridListProps['onScroll'];
     onScrollEnd?: ItemGridListProps['onScrollEnd'];
-    outerRef: RefObject<any>;
-    ref: RefObject<FixedSizeList<GridItemProps> | null>;
     rows?: ItemCardProps['rows'];
     size?: 'compact' | 'default' | 'large';
     tableMetaRef: RefObject<null | {
@@ -93,11 +120,11 @@ const VirtualizedGridList = React.memo(
         internalState,
         itemCount,
         itemType,
+        listElement,
+        listRef,
         onRangeChanged,
         onScroll,
         onScrollEnd,
-        outerRef,
-        ref,
         rows,
         size,
         tableMetaRef,
@@ -105,8 +132,12 @@ const VirtualizedGridList = React.memo(
     }: VirtualizedGridListProps) => {
         const tableMeta = tableMetaRef.current;
         const scrollEndTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-        const isInitialScrollRef = useRef(true);
-        const initialScrollOffsetRef = useRef<null | number>(null);
+        const lastScrollOffsetRef = useRef(0);
+        const pendingInitialScrollRef = useRef<null | number>(null);
+        const hasAppliedInitialScrollRef = useRef(false);
+        const prevCurrentPageRef = useRef(currentPage);
+
+        const listStyle = useMemo<CSSProperties>(() => ({ height, width }), [height, width]);
 
         const itemData: GridItemProps = useMemo(() => {
             return {
@@ -144,17 +175,21 @@ const VirtualizedGridList = React.memo(
         ]);
 
         const handleOnScroll = useCallback(
-            ({ scrollDirection, scrollOffset }: ListOnScrollProps) => {
-                onScroll?.(scrollOffset, scrollDirection === 'forward' ? 'down' : 'up');
+            (event: React.UIEvent<HTMLDivElement>) => {
+                const scrollOffset = event.currentTarget.scrollTop;
+                const direction: 'down' | 'up' =
+                    scrollOffset >= lastScrollOffsetRef.current ? 'down' : 'up';
+                lastScrollOffsetRef.current = scrollOffset;
 
-                if (isInitialScrollRef.current) {
-                    if (initialScrollOffsetRef.current === null) {
-                        initialScrollOffsetRef.current = scrollOffset;
-                        return;
-                    } else if (Math.abs(initialScrollOffsetRef.current - scrollOffset) < 1) {
+                onScroll?.(scrollOffset, direction);
+
+                if (pendingInitialScrollRef.current !== null) {
+                    const isRestoredOffset =
+                        Math.abs(pendingInitialScrollRef.current - scrollOffset) < 1;
+                    pendingInitialScrollRef.current = null;
+                    if (isRestoredOffset) {
                         return;
                     }
-                    isInitialScrollRef.current = false;
                 }
 
                 if (scrollEndTimeoutRef.current) {
@@ -162,7 +197,7 @@ const VirtualizedGridList = React.memo(
                 }
 
                 scrollEndTimeoutRef.current = setTimeout(() => {
-                    onScrollEnd?.(scrollOffset, scrollDirection === 'forward' ? 'down' : 'up');
+                    onScrollEnd?.(scrollOffset, direction);
                     scrollEndTimeoutRef.current = null;
                 }, 150);
             },
@@ -177,68 +212,65 @@ const VirtualizedGridList = React.memo(
             };
         }, []);
 
-        const handleOnItemsRendered = useCallback(
-            (items: ListOnItemsRenderedProps) => {
+        const handleOnRowsRendered = useCallback(
+            (visibleRows: { startIndex: number; stopIndex: number }) => {
                 const columnCount = tableMetaRef.current?.columnCount || 0;
                 onRangeChanged?.({
-                    startIndex: items.visibleStartIndex * columnCount,
-                    stopIndex: items.visibleStopIndex * columnCount,
+                    startIndex: visibleRows.startIndex * columnCount,
+                    stopIndex: visibleRows.stopIndex * columnCount,
                 });
             },
             [onRangeChanged, tableMetaRef],
         );
 
-        useEffect(() => {
-            isInitialScrollRef.current = true;
-            initialScrollOffsetRef.current = null;
-        }, [initialTop]);
+        useLayoutEffect(() => {
+            if (!listElement || !tableMeta) return;
+
+            if (!hasAppliedInitialScrollRef.current) {
+                const targetOffset = getInitialScrollOffset(currentPage, initialTop, tableMeta);
+                if (targetOffset > 0 && tableMeta.rowCount === 0) {
+                    return;
+                }
+                hasAppliedInitialScrollRef.current = true;
+                prevCurrentPageRef.current = currentPage;
+
+                if (Math.abs(listElement.scrollTop - targetOffset) >= 1) {
+                    listElement.scrollTo({ behavior: 'auto', top: targetOffset });
+                    const appliedOffset = listElement.scrollTop;
+                    lastScrollOffsetRef.current = appliedOffset;
+                    pendingInitialScrollRef.current = appliedOffset;
+                } else {
+                    lastScrollOffsetRef.current = listElement.scrollTop;
+                    pendingInitialScrollRef.current = null;
+                }
+                return;
+            }
+
+            if (currentPage !== undefined && prevCurrentPageRef.current !== currentPage) {
+                prevCurrentPageRef.current = currentPage;
+                if (listElement.scrollTop !== 0) {
+                    listElement.scrollTo({ behavior: 'auto', top: 0 });
+                    lastScrollOffsetRef.current = 0;
+                    pendingInitialScrollRef.current = 0;
+                }
+            }
+        }, [currentPage, initialTop, listElement, tableMeta]);
 
         if (!tableMeta) {
             return null;
         }
 
-        const calculateInitialScrollOffset = (): number => {
-            // When page changes, always start at top (ignore initialTop)
-            if (currentPage !== undefined) {
-                if (currentPage === 0 && initialTop) {
-                    if (initialTop.type === 'offset') {
-                        return initialTop.to;
-                    }
-                    const columnCount = tableMeta?.columnCount || 1;
-                    const itemHeight = tableMeta?.itemHeight || 0;
-                    const rowIndex = Math.floor(initialTop.to / columnCount);
-                    return rowIndex * itemHeight;
-                }
-                return 0;
-            }
-
-            if (!initialTop) return 0;
-
-            if (initialTop.type === 'offset') {
-                return initialTop.to;
-            }
-
-            const columnCount = tableMeta?.columnCount || 1;
-            const itemHeight = tableMeta?.itemHeight || 0;
-            const rowIndex = Math.floor(initialTop.to / columnCount);
-            return rowIndex * itemHeight;
-        };
-
         return (
-            <FixedSizeList
-                height={height}
-                initialScrollOffset={calculateInitialScrollOffset()}
-                itemCount={tableMeta.rowCount || 0}
-                itemData={itemData}
-                itemSize={tableMeta.itemHeight || 0}
-                onItemsRendered={handleOnItemsRendered}
+            <List
+                listRef={listRef}
+                onRowsRendered={handleOnRowsRendered}
                 onScroll={handleOnScroll}
-                outerRef={outerRef}
-                ref={ref}
-                width={width}
-            >
-                {ListComponent}
-            </FixedSizeList>
+                rowComponent={ListComponent}
+                rowCount={tableMeta.rowCount || 0}
+                rowHeight={tableMeta.itemHeight || 0}
+                rowProps={itemData}
+                style={listStyle}
+            />
         );
     },
 );
@@ -389,7 +421,19 @@ const BaseItemGridList = ({
 }: ItemGridListProps) => {
     const rootRef = useRef<HTMLDivElement | null>(null);
     const outerRef = useRef<HTMLDivElement | null>(null);
-    const listRef = useRef<FixedSizeList<GridItemProps>>(null);
+    const listRef = useListRef(null);
+    const [listElement, setListElement] = useState<HTMLDivElement | null>(null);
+    const handleListRef = useCallback(
+        (instance: ListImperativeAPI | null) => {
+            listRef.current = instance;
+            const element = instance?.element ?? null;
+            if (element) {
+                outerRef.current = element;
+            }
+            setListElement(element);
+        },
+        [listRef],
+    );
     const { ref: containerRef, width: containerWidth } = useElementSize();
     const { focused, ref: containerFocusRef } = useFocusWithin();
     const handleRef = useRef<ItemListHandle | null>(null);
@@ -452,21 +496,25 @@ const BaseItemGridList = ({
 
     useEffect(() => {
         const { current: root } = rootRef;
-        const { current: outer } = outerRef;
 
-        if (!tableMetaRef.current || !root || !outer || isOverlayScrollbarsInitialized.current) {
+        if (
+            !tableMetaRef.current ||
+            !root ||
+            !listElement ||
+            isOverlayScrollbarsInitialized.current
+        ) {
             return;
         }
 
         initialize({
             elements: {
-                viewport: outer,
+                viewport: listElement,
             },
             target: root,
         });
 
         isOverlayScrollbarsInitialized.current = true;
-    }, [initialize, tableMetaVersion]);
+    }, [initialize, listElement, tableMetaVersion]);
 
     useEffect(() => {
         return () => {
@@ -537,8 +585,16 @@ const BaseItemGridList = ({
             index: number,
             options?: { align?: 'bottom' | 'center' | 'top'; behavior?: 'auto' | 'smooth' },
         ) => {
-            if (!listRef.current || !tableMetaRef.current) return;
-            const row = Math.floor(index / tableMetaRef.current.columnCount);
+            if (!listRef.current || !tableMetaRef.current || tableMetaRef.current.rowCount <= 0) {
+                return;
+            }
+            const row = Math.max(
+                0,
+                Math.min(
+                    Math.floor(index / tableMetaRef.current.columnCount),
+                    tableMetaRef.current.rowCount - 1,
+                ),
+            );
 
             // Map alignment options to react-window's alignment
             let alignment: 'auto' | 'center' | 'end' | 'smart' | 'start' = 'smart';
@@ -550,15 +606,23 @@ const BaseItemGridList = ({
                 alignment = 'end';
             }
 
-            listRef.current.scrollToItem(row, alignment);
+            listRef.current.scrollToRow({
+                align: alignment,
+                behavior: options?.behavior ?? 'auto',
+                index: row,
+            });
         },
-        [],
+        [listRef],
     );
 
-    const scrollToOffset = useCallback((offset: number) => {
-        if (!listRef.current) return;
-        listRef.current.scrollTo(offset);
-    }, []);
+    const scrollToOffset = useCallback(
+        (offset: number) => {
+            const element = listRef.current?.element;
+            if (!element) return;
+            element.scrollTo({ behavior: 'auto', top: offset });
+        },
+        [listRef],
+    );
 
     // Handle keyboard navigation
     const handleKeyDown = useCallback(
@@ -836,11 +900,11 @@ const BaseItemGridList = ({
                         internalState={internalState}
                         itemCount={resolvedItemCount}
                         itemType={itemType}
+                        listElement={listElement}
+                        listRef={handleListRef}
                         onRangeChanged={onRangeChanged}
                         onScroll={onScroll}
                         onScrollEnd={onScrollEnd}
-                        outerRef={outerRef}
-                        ref={listRef}
                         rows={rows}
                         size={size}
                         tableMetaRef={tableMetaRef}
@@ -852,21 +916,23 @@ const BaseItemGridList = ({
     );
 };
 
-const ListComponent = memo((props: ListChildComponentProps<GridItemProps>) => {
-    const { index, style } = props;
-    const {
-        columns,
-        controls,
-        enableDrag,
-        enableMultiSelect,
-        gap,
-        getItem,
-        itemCount,
-        itemType,
-        rows,
-        size,
-    } = props.data;
-
+const ListComponent = ({
+    ariaAttributes,
+    columns,
+    controls,
+    enableDrag,
+    enableExpansion,
+    enableMultiSelect,
+    gap,
+    getItem,
+    index,
+    internalState,
+    itemCount,
+    itemType,
+    rows,
+    size,
+    style,
+}: RowComponentProps<GridItemProps>): ReactElement => {
     const items: ReactNode[] = [];
     const startIndex = index * columns;
     const stopIndex = Math.min(itemCount - 1, startIndex + columns - 1);
@@ -892,10 +958,10 @@ const ListComponent = memo((props: ListChildComponentProps<GridItemProps>) => {
                         controls={controls}
                         data={item}
                         enableDrag={enableDrag}
-                        enableExpansion={props.data.enableExpansion}
+                        enableExpansion={enableExpansion}
                         enableMultiSelect={enableMultiSelect}
                         imageAsLink={!enableMultiSelect}
-                        internalState={props.data.internalState}
+                        internalState={internalState}
                         itemType={itemType}
                         rows={rows}
                         type={size === 'compact' ? 'compact' : 'poster'}
@@ -909,11 +975,11 @@ const ListComponent = memo((props: ListChildComponentProps<GridItemProps>) => {
     }
 
     return (
-        <div className={styles.itemList} style={style}>
+        <div {...ariaAttributes} className={styles.itemList} style={style}>
             {items}
         </div>
     );
-});
+};
 
 export const ItemGridList = memo(BaseItemGridList);
 
