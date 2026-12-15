@@ -154,6 +154,10 @@ const apiController = <K extends keyof ControllerEndpoint>(
     }
 
     return ((...args: unknown[]) => {
+        if (!logger.isDebugEnabled) {
+            return (controllerFn as (...a: unknown[]) => unknown)(...args);
+        }
+
         const started = performance.now();
         const serverId = (args[0] as undefined | { apiClientProps?: { serverId?: string } })
             ?.apiClientProps?.serverId;

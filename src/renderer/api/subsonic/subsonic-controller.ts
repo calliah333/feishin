@@ -38,6 +38,7 @@ import {
     LibraryItem,
     PlaylistListSort,
     ReplaceApiClientProps,
+    ServerListItemWithCredential,
     ServerType,
     Song,
     SongListSort,
@@ -245,7 +246,7 @@ function appendTranscodeParams(url: string, format?: string, bitrate?: number) {
 }
 
 function buildGetTranscodeStreamUrl(
-    server: null | undefined | { credential?: string; url?: string },
+    server: null | ServerListItemWithCredential | undefined,
     args: {
         mediaId: string;
         mediaType: 'podcast' | 'song';
@@ -262,7 +263,7 @@ function buildGetTranscodeStreamUrl(
         v: '1.13.0',
     });
 
-    return `${server?.url}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
+    return `${getServerUrl(server)}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
 }
 
 function sortAndPaginate<T>(
@@ -794,7 +795,7 @@ export const SubsonicController: InternalControllerEndpoint = {
 
             const albums = artistResult.reduce((total: number, artist) => {
                 if (artist.status !== 200) {
-                    return 0;
+                    return total;
                 }
 
                 const length = artist.body.artist.album?.length ?? 0;
@@ -874,7 +875,7 @@ export const SubsonicController: InternalControllerEndpoint = {
                 throw new Error('Failed to get album list count');
             }
 
-            const albumCount = res.body.albumList2.album.length;
+            const albumCount = res.body.albumList2.album?.length ?? 0;
 
             totalRecordCount += albumCount;
             startIndex += albumCount;
@@ -977,7 +978,7 @@ export const SubsonicController: InternalControllerEndpoint = {
         const { apiClientProps, query } = args;
 
         return (
-            `${apiClientProps.server?.url}/rest/download.view` +
+            `${getServerUrl(apiClientProps.server)}/rest/download.view` +
             `?id=${query.id}` +
             `&${apiClientProps.server?.credential}` +
             '&v=1.13.0' +
@@ -1347,15 +1348,16 @@ export const SubsonicController: InternalControllerEndpoint = {
                 throw new Error('Failed to get play queue');
             }
 
-            const { changed, changedBy, current, entry, position, username } = res.body.playQueue;
+            const { changed, changedBy, current, entry, position, username } =
+                res.body.playQueue || {};
 
             return {
-                changed,
-                changedBy,
-                currentIndex: current ? entry.findIndex((item) => item.id === current) : 0,
+                changed: changed ?? '',
+                changedBy: changedBy ?? '',
+                currentIndex: current ? (entry?.findIndex((item) => item.id === current) ?? 0) : 0,
                 entry: entry?.map((song) => ssNormalize.song(song, apiClientProps.server)) || [],
                 positionMs: position ?? 0,
-                username,
+                username: username ?? '',
             };
         }
     },
@@ -1688,7 +1690,7 @@ export const SubsonicController: InternalControllerEndpoint = {
                         return [];
                     }
 
-                    return album.body.album.song;
+                    return album.body.album.song ?? [];
                 });
             }
 
@@ -1901,7 +1903,7 @@ export const SubsonicController: InternalControllerEndpoint = {
                         return [];
                     }
 
-                    return album.body.album.song;
+                    return album.body.album.song ?? [];
                 });
             }
 
@@ -1974,7 +1976,7 @@ export const SubsonicController: InternalControllerEndpoint = {
         const { server } = apiClientProps;
         const { bitrate, format, id, mediaType = 'song', skipAutoTranscode, transcode } = query;
 
-        const streamUrl = `${server?.url}/rest/stream.view?id=${id}&v=1.13.0&c=Feishin&${server?.credential}`;
+        const streamUrl = `${getServerUrl(server)}/rest/stream.view?id=${id}&v=1.13.0&c=Feishin&${server?.credential}`;
 
         // If transcoding is explicitly enabled, just return the direct transcoded stream URL
         if (transcode) {
@@ -2212,37 +2214,23 @@ export const SubsonicController: InternalControllerEndpoint = {
     replacePlaylist: async (args) => {
         const { apiClientProps, body, query } = args;
 
-        // 1. Fetch existing songs from the playlist
-        const existingSongsRes = await ssApiClient(apiClientProps).getPlaylist({
+        // 1. Fetch existing playlist (includes both name and songs)
+        const playlistRes = await ssApiClient(apiClientProps).getPlaylist({
             query: {
                 id: query.id,
             },
         });
 
-        if (existingSongsRes.status !== 200) {
+        if (playlistRes.status !== 200) {
             throw new Error('Failed to fetch existing playlist songs');
         }
 
         const existingSongs =
-            existingSongsRes.body.playlist.entry?.map((song) =>
+            playlistRes.body.playlist.entry?.map((song) =>
                 ssNormalize.song(song, apiClientProps.server),
             ) || [];
 
-        // 2. Get playlist detail to get the name
-        const playlistDetailRes = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (playlistDetailRes.status !== 200) {
-            throw new Error('Failed to get playlist detail');
-        }
-
-        const playlist = ssNormalize.playlist(
-            playlistDetailRes.body.playlist,
-            apiClientProps.server,
-        );
+        const playlist = ssNormalize.playlist(playlistRes.body.playlist, apiClientProps.server);
 
         // 3. Make a backup of the playlist ids and their order, along with the id of the playlist and name
         const backup = {

@@ -16,6 +16,23 @@ function discoverAll(reply: (server: DiscoveredServerItem) => void) {
 
 function discoverJellyfin(reply: (server: DiscoveredServerItem) => void) {
     const sock = createSocket('udp4');
+    let closed = false;
+    const closeSocket = () => {
+        if (!closed) {
+            closed = true;
+            try {
+                sock.close();
+            } catch {
+                // Ignore already-closed socket errors
+            }
+        }
+    };
+
+    sock.on('error', (err) => {
+        log.warn('Jellyfin autodiscover UDP socket error', err);
+        closeSocket();
+    });
+
     sock.on('message', (msg) => {
         try {
             const response: JellyfinResponse = JSON.parse(msg.toString('utf-8'));
@@ -32,15 +49,19 @@ function discoverJellyfin(reply: (server: DiscoveredServerItem) => void) {
     });
 
     sock.bind(() => {
-        sock.setBroadcast(true);
-        // Send a broadcast packet to both loopback and default route, allowing discovery of same-machine instances
-        sock.send('who is JellyfinServer?', 7359, '127.255.255.255');
-        sock.send('who is JellyfinServer?', 7359, '255.255.255.255');
+        try {
+            sock.setBroadcast(true);
+            // Send a broadcast packet to both loopback and default route, allowing discovery of same-machine instances
+            sock.send('who is JellyfinServer?', 7359, '127.255.255.255');
+            sock.send('who is JellyfinServer?', 7359, '255.255.255.255');
+        } catch (err) {
+            log.warn('Jellyfin autodiscover broadcast failed', err);
+        }
     });
 
     return new Promise<void>((resolve) => {
         setTimeout(() => {
-            sock.close();
+            closeSocket();
             resolve();
         }, 3000);
     });

@@ -44,6 +44,7 @@ export const useServerAuthenticated = () => {
     const navigate = useNavigate();
     const navigateRef = useRef(navigate);
     const retryCountRef = useRef<number>(0);
+    const authGenerationRef = useRef<number>(0);
 
     const { setCurrentServer, updateServer } = useAuthStoreActions();
 
@@ -52,10 +53,16 @@ export const useServerAuthenticated = () => {
     }, [navigate]);
 
     const authenticateServer = useCallback(
-        async (serverWithAuth: NonNullable<ReturnType<typeof getServerById>>, retryAttempt = 0) => {
+        async (
+            serverWithAuth: NonNullable<ReturnType<typeof getServerById>>,
+            generation: number,
+            retryAttempt = 0,
+        ) => {
+            const isStale = () => authGenerationRef.current !== generation;
             const authStartTime = Date.now();
 
             try {
+                if (isStale()) return;
                 setReady(AuthState.LOADING);
 
                 // Use userId if available, otherwise fall back to username (for Subsonic/Navidrome)
@@ -142,6 +149,7 @@ export const useServerAuthenticated = () => {
                         await new Promise((resolve) => setTimeout(resolve, remainingDelay));
                     }
 
+                    if (isStale()) return;
                     setReady(AuthState.VALID);
                     return;
                 } catch (getUserInfoError: any) {
@@ -245,6 +253,7 @@ export const useServerAuthenticated = () => {
                                 await new Promise((resolve) => setTimeout(resolve, remainingDelay));
                             }
 
+                            if (isStale()) return;
                             setReady(AuthState.VALID);
                             return;
                         }
@@ -254,6 +263,7 @@ export const useServerAuthenticated = () => {
                     throw getUserInfoError;
                 }
             } catch (error) {
+                if (isStale()) return;
                 const errorMessage = (error as Error).message || 'Authentication failed';
                 const isNetwork = isNetworkError(error);
 
@@ -275,9 +285,11 @@ export const useServerAuthenticated = () => {
                     // Wait before retrying
                     await new Promise((resolve) => setTimeout(resolve, NETWORK_RETRY_DELAY_MS));
 
+                    if (isStale()) return;
+
                     // Retry authentication
                     // eslint-disable-next-line react-hooks/immutability
-                    return authenticateServer(serverWithAuth, nextRetry);
+                    return authenticateServer(serverWithAuth, generation, nextRetry);
                 }
 
                 // If network error and retries exhausted, redirect to no-network page
@@ -324,14 +336,22 @@ export const useServerAuthenticated = () => {
 
     const debouncedAuth = useMemo(
         () =>
-            debounce((serverWithAuth: NonNullable<ReturnType<typeof getServerById>>) => {
-                authenticateServer(serverWithAuth).catch(console.error);
-            }, 300),
+            debounce(
+                (
+                    serverWithAuth: NonNullable<ReturnType<typeof getServerById>>,
+                    generation: number,
+                ) => {
+                    authenticateServer(serverWithAuth, generation).catch(console.error);
+                },
+                300,
+            ),
         [authenticateServer],
     );
 
     useEffect(() => {
         if (!serverId) {
+            authGenerationRef.current += 1;
+            priorServerId.current = undefined;
             logger.info('Server authentication invalid', {
                 reason: 'No server selected',
             });
@@ -343,6 +363,7 @@ export const useServerAuthenticated = () => {
             const serverWithAuth = getServerById(serverId);
             priorServerId.current = serverId;
             retryCountRef.current = 0; // Reset retry count when server changes
+            const generation = ++authGenerationRef.current;
 
             if (!serverWithAuth) {
                 logger.error('Server authentication error', {
@@ -354,12 +375,18 @@ export const useServerAuthenticated = () => {
             }
 
             setReady(AuthState.LOADING);
-            debouncedAuth(serverWithAuth);
+            debouncedAuth(serverWithAuth, generation);
         }
         return () => {
             debouncedAuth.cancel();
         };
     }, [debouncedAuth, serverId]);
+
+    useEffect(() => {
+        return () => {
+            authGenerationRef.current += 1;
+        };
+    }, []);
 
     return ready;
 };

@@ -14,7 +14,7 @@ import { useSettingsStore } from '/@/renderer/store';
 function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
     return {
         persistClient: async (client: PersistedClient) => {
-            set(idbValidKey, client);
+            await set(idbValidKey, client);
         },
         removeClient: async () => {
             await del(idbValidKey);

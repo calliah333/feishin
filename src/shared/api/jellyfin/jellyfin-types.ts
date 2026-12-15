@@ -869,6 +869,7 @@ const folderList = pagination.extend({
 
 const folderParameters = z.object({
     Fields: z.array(z.string()).readonly().optional(),
+    Ids: z.string().optional(),
     ParentId: z.string().optional(),
     SortBy: z.string().optional(),
     SortOrder: z.enum(sortOrderValues).optional(),

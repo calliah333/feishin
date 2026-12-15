@@ -172,7 +172,7 @@ const normalizeSong = (
         date: releaseDate || (releaseYear !== null ? String(releaseYear) : null),
         discNumber: (item.ParentIndexNumber && item.ParentIndexNumber) || 1,
         discSubtitle: null,
-        duration: item.RunTimeTicks / TICKS_PER_MS,
+        duration: (item.RunTimeTicks ?? 0) / TICKS_PER_MS,
         explicitStatus: null,
         folderId: null,
         gain:
@@ -200,7 +200,7 @@ const normalizeSong = (
                 imageUrl: null,
                 name: entry.Name,
                 songCount: null,
-            })) || null,
+            })) || [],
         id: item.Id,
         imageId: getSongImageId(item),
         imageUrl: null,
@@ -254,7 +254,7 @@ const normalizeAlbum = (
         _serverType: ServerType.JELLYFIN,
         albumArtistName: item.AlbumArtist,
         albumArtists:
-            item.AlbumArtists.map((entry) => ({
+            item.AlbumArtists?.map((entry) => ({
                 id: entry.Id,
                 imageId: entry.Id,
                 imageUrl: null,
@@ -277,7 +277,7 @@ const normalizeAlbum = (
         createdAt: item.DateCreated,
         discs: null,
         dominantColor: null,
-        duration: item.RunTimeTicks / TICKS_PER_MS,
+        duration: (item.RunTimeTicks ?? 0) / TICKS_PER_MS,
         explicitStatus: null,
         gain: null,
         genres:
@@ -353,7 +353,7 @@ const normalizeAlbumArtist = (
         biography: item.Overview || null,
         blurHash: getBlurHash(item),
         dominantColor: null,
-        duration: item.RunTimeTicks / TICKS_PER_MS,
+        duration: (item.RunTimeTicks ?? 0) / TICKS_PER_MS,
         genres: item.GenreItems?.map((entry) => ({
             _itemType: LibraryItem.GENRE,
             _serverId: server?.id || '',
@@ -395,7 +395,7 @@ const normalizePlaylist = (
         blurHash: getBlurHash(item),
         description: item.Overview || null,
         dominantColor: null,
-        duration: item.RunTimeTicks / TICKS_PER_MS,
+        duration: (item.RunTimeTicks ?? 0) / TICKS_PER_MS,
         evaluatedAt: null,
         genres: item.GenreItems?.map((entry) => ({
             _itemType: LibraryItem.GENRE,

@@ -5,6 +5,7 @@ import orderBy from 'lodash/orderBy';
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
 import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
+import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
 import { NDRadioListSort, NDSongListSort } from '/@/shared/api/navidrome/navidrome-types';
 import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
@@ -871,7 +872,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const fetchAlbums = async (albumIdBatch: string[] | undefined) => {
             const res = await ndApiClient(apiClientProps).getSongList({
                 query: {
-                    _end: query.startIndex + (query.limit || -1),
+                    _end: query.limit ? query.startIndex + query.limit : -1,
                     _order: sortOrderMap.navidrome[query.sortOrder],
                     _sort: songListSortMap.navidrome[query.sortBy],
                     _start: query.startIndex,
@@ -1295,7 +1296,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const { apiClientProps, body, query } = args;
 
         const server = apiClientProps.server;
-        const serverUrl = server?.url?.replace(/\/$/, '');
+        const serverUrl = getServerUrl(server)?.replace(/\/$/, '');
 
         if (!serverUrl) {
             throw new Error('Server is required');
@@ -1331,7 +1332,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const { apiClientProps, body, query } = args;
 
         const server = apiClientProps.server;
-        const serverUrl = server?.url?.replace(/\/$/, '');
+        const serverUrl = getServerUrl(server)?.replace(/\/$/, '');
 
         if (!serverUrl) {
             throw new Error('Server is required');
@@ -1367,7 +1368,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const { apiClientProps, body, query } = args;
 
         const server = apiClientProps.server;
-        const serverUrl = server?.url?.replace(/\/$/, '');
+        const serverUrl = getServerUrl(server)?.replace(/\/$/, '');
 
         if (!serverUrl) {
             throw new Error('Server is required');

@@ -148,10 +148,12 @@ const getArtists = (
 
                 if (role === 'albumartist') {
                     albumArtists = roleList;
-                } else if (role === 'remixer' && includeRemixers) {
-                    remixers = roleList;
-                    participants['remixer'] = remixers;
-                } else {
+                } else if (role === 'remixer') {
+                    if (includeRemixers) {
+                        remixers = roleList;
+                        participants['remixer'] = remixers;
+                    }
+                } else if (role === 'artist') {
                     artists = roleList;
                 }
             } else {
