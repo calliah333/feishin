@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 
-import * as lyricsApi from '/@/lyrics-conversion-api';
 import {
     alignFuriganaToWordCues,
     alignRomajiTokensToWordCues,
@@ -10,8 +9,11 @@ import {
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { LyricsResponse, SyncedCueLine, SynchronizedLyrics } from '/@/shared/types/domain-types';
 
+type LyricsConversionApi = typeof import('/@/lyrics-conversion-api');
+
 const convertSyncedLyricsFurigana = async (
     lyrics: SynchronizedLyrics,
+    lyricsApi: LyricsConversionApi,
 ): Promise<SynchronizedLyrics> => {
     return Promise.all(
         normalizeLyrics(lyrics).map(async (line) => ({
@@ -74,12 +76,14 @@ export const useFuriganaLyrics = (lyrics: LyricsResponse | null | undefined, ena
         queryFn: async () => {
             if (!lyrics || !enabled) return lyrics;
 
+            const lyricsApi = await import('/@/lyrics-conversion-api');
+
             if (typeof lyrics === 'string') {
                 return await lyricsApi.convertFurigana(lyrics);
             }
 
             if (Array.isArray(lyrics)) {
-                return convertSyncedLyricsFurigana(lyrics);
+                return convertSyncedLyricsFurigana(lyrics, lyricsApi);
             }
 
             return lyrics;
@@ -94,6 +98,8 @@ export const useRomajiLyrics = (lyrics: LyricsResponse | null | undefined, enabl
         enabled: enabled && !!lyrics,
         queryFn: async () => {
             if (!lyrics || !enabled) return lyrics;
+
+            const lyricsApi = await import('/@/lyrics-conversion-api');
 
             if (typeof lyrics === 'string') {
                 return await lyricsApi.convertRomaji(lyrics);
@@ -114,6 +120,7 @@ export type SyncedRomajiLyrics = ((null | SyncedCueLine)[] | null)[];
 
 const buildSyncedRomajiLine = async (
     cueLines: SyncedCueLine[],
+    lyricsApi: LyricsConversionApi,
 ): Promise<(null | SyncedCueLine)[]> => {
     const romajiCueLines: (null | SyncedCueLine)[] = [];
 
@@ -156,6 +163,7 @@ export const useSyncedRomajiLyrics = (
                 return null;
             }
 
+            const lyricsApi = await import('/@/lyrics-conversion-api');
             const result: SyncedRomajiLyrics = [];
 
             for (const line of lyrics) {
@@ -167,7 +175,7 @@ export const useSyncedRomajiLyrics = (
                     continue;
                 }
 
-                const romajiCueLines = await buildSyncedRomajiLine(line.cueLines);
+                const romajiCueLines = await buildSyncedRomajiLine(line.cueLines, lyricsApi);
                 result.push(romajiCueLines.some((entry) => entry !== null) ? romajiCueLines : null);
             }
 

@@ -1,7 +1,3 @@
-import Kuroshiro from 'kuroshiro';
-import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
-import { hasJapanese, kanaToRomaji, patchTokens } from 'kuroshiro/lib/util';
-
 // doc: https://kuroshiro.org
 
 export type LyricTextToken = {
@@ -14,8 +10,15 @@ export type RomajiToken = LyricTextToken & {
     romaji: string;
 };
 
+// Matches kuroshiro's Util.hasKana / Util.hasJapanese ranges without eagerly loading kuroshiro
+const KANA_RE = /[\u3040-\u30ff]/;
+const JAPANESE_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fcf\uf900-\ufaff]/;
+
+const hasKana = (text: string): boolean => KANA_RE.test(text);
+const hasJapanese = (text: string): boolean => JAPANESE_RE.test(text);
+
 let kuroshiroInstance: any = null;
-let initPromise: null | Promise<void> = null;
+let initPromise: null | Promise<any> = null;
 
 const getDictionaryPath = (): string | undefined => {
     if (typeof document === 'undefined') {
@@ -25,30 +28,40 @@ const getDictionaryPath = (): string | undefined => {
     return new URL('./assets/kuromoji/', document.baseURI).href;
 };
 
+const getKuroshiroUtil = async () => {
+    const utilModule: any = await import('kuroshiro/lib/util.js');
+    return utilModule.patchTokens ? utilModule : utilModule.default || utilModule;
+};
+
 const getKuroshiro = async () => {
-    if (initPromise) {
-        await initPromise;
-        return kuroshiroInstance;
-    }
-
     if (kuroshiroInstance) return kuroshiroInstance;
+    if (initPromise) return initPromise;
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-    const dictionaryPath = getDictionaryPath();
-    const analyzer = dictionaryPath
-        ? new KuromojiAnalyzer({ dictPath: dictionaryPath })
-        : new KuromojiAnalyzer();
+    initPromise = (async () => {
+        const [kuroshiroModule, analyzerModule] = await Promise.all([
+            import('kuroshiro'),
+            import('kuroshiro-analyzer-kuromoji'),
+        ]);
+        const KuroshiroClass =
+            (kuroshiroModule.default as any)?.default || kuroshiroModule.default || kuroshiroModule;
+        const KuromojiAnalyzer =
+            (analyzerModule.default as any)?.default || analyzerModule.default || analyzerModule;
+        const dictionaryPath = getDictionaryPath();
+        const analyzer = dictionaryPath
+            ? new KuromojiAnalyzer({ dictPath: dictionaryPath })
+            : new KuromojiAnalyzer();
 
-    const instance = new KuroshiroClass();
-    initPromise = instance.init(analyzer);
-    try {
-        await initPromise;
+        const instance = new KuroshiroClass();
+        await instance.init(analyzer);
         kuroshiroInstance = instance;
+        return instance;
+    })();
+
+    try {
+        return await initPromise;
     } finally {
         initPromise = null;
     }
-
-    return kuroshiroInstance;
 };
 
 export const convertFurigana = async (text: string): Promise<string> => {
@@ -56,11 +69,9 @@ export const convertFurigana = async (text: string): Promise<string> => {
         return text;
     }
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-
     // check if the text contains any Japanese kana (to distinguish Japanese from Chinese text, which shares Kanji)
     // If no Japanese kana is detected, skip processing
-    if (!KuroshiroClass.Util.hasKana(text)) return text;
+    if (!hasKana(text)) return text;
 
     try {
         const kuroshiro = await getKuroshiro();
@@ -94,9 +105,7 @@ export const convertRomaji = async (text: string): Promise<string> => {
         return text;
     }
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-
-    if (!KuroshiroClass.Util.hasKana(text)) return '';
+    if (!hasKana(text)) return '';
 
     try {
         const kuroshiro = await getKuroshiro();
@@ -113,7 +122,10 @@ export const parseLyricsTextTokens = async (text: string): Promise<LyricTextToke
     }
 
     try {
-        const kuroshiro = await getKuroshiro();
+        const [kuroshiro, { patchTokens }] = await Promise.all([
+            getKuroshiro(),
+            getKuroshiroUtil(),
+        ]);
         const rawTokens = await kuroshiro._analyzer.parse(text);
         const tokens = patchTokens(rawTokens);
 
@@ -141,14 +153,15 @@ export const convertRomajiTokens = async (text: string): Promise<RomajiToken[]> 
         return [];
     }
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-
-    if (!KuroshiroClass.Util.hasKana(text)) {
+    if (!hasKana(text)) {
         return [];
     }
 
     try {
-        const kuroshiro = await getKuroshiro();
+        const [kuroshiro, { kanaToRomaji, patchTokens }] = await Promise.all([
+            getKuroshiro(),
+            getKuroshiroUtil(),
+        ]);
         const rawTokens = await kuroshiro._analyzer.parse(text);
         const tokens = patchTokens(rawTokens);
 
