@@ -8,7 +8,7 @@ import { kuromojiDictionaryPlugin } from './vite.kuromoji-plugin';
 import { createReactPlugin } from './vite.react-plugin';
 
 const currentOSEnv = process.platform;
-const electronRendererTarget = 'chrome87';
+const electronRendererTarget = 'chrome150';
 
 const createConfig = (isDevelopment: boolean): UserConfig => ({
     main: {
