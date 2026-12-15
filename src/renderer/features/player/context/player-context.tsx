@@ -152,6 +152,8 @@ const getRootQueryKey = (itemType: LibraryItem, serverId: string) => {
             return queryKeys.songs.root(serverId);
         case LibraryItem.ARTIST:
             return queryKeys.songs.root(serverId);
+        case LibraryItem.FOLDER:
+            return queryKeys.folders.folder(serverId);
         case LibraryItem.GENRE:
             return queryKeys.songs.root(serverId);
         case LibraryItem.PLAYLIST:
@@ -353,7 +355,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
 
                             queryClient.cancelQueries({
                                 exact: false,
-                                queryKey: queryKeys.player.fetch(),
+                                queryKey: queryKeys.player.fetch({ fetchId, serverId }),
                             });
                         },
                         title: t('player.playbackFetchInProgress'),
@@ -366,13 +368,14 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
 
                 const songs = await queryClient.fetchQuery({
                     gcTime: 0,
-                    queryFn: () => {
+                    queryFn: ({ signal }) => {
                         return fetchSongsByItemType(queryClient, serverId, {
                             id,
                             itemType,
+                            signal,
                         });
                     },
-                    queryKey: queryKeys.player.fetch(),
+                    queryKey: queryKeys.player.fetch({ fetchId, id, itemType, serverId }),
                     staleTime: 0,
                 });
 
@@ -433,14 +436,20 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                     addToQueue();
                 }
             } catch (err: any) {
-                if (instanceOfCancellationError(err)) {
-                    return;
+                if (timeoutIds.current?.[fetchId]) {
+                    clearTimeout(timeoutIds.current[fetchId]);
+                    delete timeoutIds.current[fetchId];
                 }
-
-                clearTimeout(timeoutIds.current[fetchId] as ReturnType<typeof setTimeout>);
-                delete timeoutIds.current[fetchId];
                 if (toastId) {
                     toast.hide(toastId);
+                }
+
+                if (
+                    err &&
+                    typeof err === 'object' &&
+                    (instanceOfCancellationError(err) || err.name === 'AbortError')
+                ) {
+                    return;
                 }
 
                 toast.error({
@@ -504,13 +513,20 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                 }
 
                 // Get total count
+                const countFetchId = nanoid();
                 const countResult = (await queryClient.fetchQuery({
                     ...listCountQueryFn({
                         query: { ...fetchQuery },
                         serverId,
                     }),
                     gcTime: 0,
-                    queryKey: queryKeys.player.fetch(),
+                    queryKey: queryKeys.player.fetch({
+                        count: true,
+                        fetchId: countFetchId,
+                        itemType,
+                        query: fetchQuery,
+                        serverId,
+                    }),
                     staleTime: 0,
                 })) as number;
                 totalCount = countResult || 0;
@@ -523,11 +539,12 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                 }
 
                 // Start timeout only after confirmation (if needed)
-                fetchId = nanoid();
+                const listFetchId = nanoid();
+                fetchId = listFetchId;
 
                 timeoutIds.current = {
                     ...timeoutIds.current,
-                    [fetchId]: setTimeout(() => {
+                    [listFetchId]: setTimeout(() => {
                         toastId = toast.info({
                             autoClose: false,
                             message: t('player.playbackFetchCancel'),
@@ -541,7 +558,10 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
 
                                 queryClient.cancelQueries({
                                     exact: false,
-                                    queryKey: queryKeys.player.fetch(),
+                                    queryKey: queryKeys.player.fetch({
+                                        fetchId: listFetchId,
+                                        serverId,
+                                    }),
                                 });
                             },
                             title: t('player.playbackFetchInProgress'),
@@ -569,7 +589,12 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                                 serverId,
                             }),
                             gcTime: 0,
-                            queryKey: queryKeys.player.fetch({ startIndex }),
+                            queryKey: queryKeys.player.fetch({
+                                fetchId: listFetchId,
+                                itemType,
+                                serverId,
+                                startIndex,
+                            }),
                             staleTime: 0,
                         })) as { items: { id: string }[] };
 
@@ -612,16 +637,20 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                     await addToQueueByFetch(serverId, finalResults as string[], itemType, type);
                 }
             } catch (err: any) {
-                if (instanceOfCancellationError(err)) {
-                    return;
-                }
-
-                if (fetchId && timeoutIds.current) {
-                    clearTimeout(timeoutIds.current[fetchId] as ReturnType<typeof setTimeout>);
+                if (fetchId && timeoutIds.current?.[fetchId]) {
+                    clearTimeout(timeoutIds.current[fetchId]);
                     delete timeoutIds.current[fetchId];
                 }
                 if (toastId) {
                     toast.hide(toastId);
+                }
+
+                if (
+                    err &&
+                    typeof err === 'object' &&
+                    (instanceOfCancellationError(err) || err.name === 'AbortError')
+                ) {
+                    return;
                 }
 
                 toast.error({
@@ -991,87 +1020,105 @@ export async function fetchSongsByItemType(
         id: string[];
         itemType: LibraryItem;
         params?: Record<string, any>;
+        signal?: AbortSignal;
     },
 ) {
-    const songs: Song[] = [];
-
-    switch (args.itemType) {
-        case LibraryItem.ALBUM: {
-            const albumSongsResponse = await getAlbumSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...albumSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.ALBUM_ARTIST: {
-            const albumArtistSongsResponse = await getAlbumArtistSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...albumArtistSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.ARTIST: {
-            const artistSongsResponse = await getAlbumArtistSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...artistSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.FOLDER: {
-            const folderSongsResponse = await getSongsByFolder({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...folderSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.GENRE: {
-            const genreSongsResponse = await getGenreSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...genreSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.PLAYLIST: {
-            const promises: Promise<PlaylistSongListResponse>[] = [];
-
-            for (const id of args.id) {
-                promises.push(
-                    getPlaylistSongsById({
-                        id,
-                        query: args.params,
-                        queryClient,
-                        serverId,
-                    }),
-                );
-            }
-
-            const results = await Promise.all(promises);
-            songs.push(...results.flatMap((r) => r.items));
-            break;
-        }
+    if (args.signal?.aborted) {
+        throw args.signal.reason ?? new DOMException('Aborted', 'AbortError');
     }
 
-    return songs;
+    const onAbort = () => {
+        queryClient.cancelQueries({
+            exact: false,
+            queryKey: getRootQueryKey(args.itemType, serverId),
+        });
+    };
+
+    args.signal?.addEventListener('abort', onAbort, { once: true });
+
+    try {
+        const songs: Song[] = [];
+
+        switch (args.itemType) {
+            case LibraryItem.ALBUM: {
+                const albumSongsResponse = await getAlbumSongsById({
+                    id: args.id,
+                    query: args.params,
+                    queryClient,
+                    serverId,
+                });
+                songs.push(...albumSongsResponse.items);
+                break;
+            }
+
+            case LibraryItem.ALBUM_ARTIST: {
+                const albumArtistSongsResponse = await getAlbumArtistSongsById({
+                    id: args.id,
+                    query: args.params,
+                    queryClient,
+                    serverId,
+                });
+                songs.push(...albumArtistSongsResponse.items);
+                break;
+            }
+
+            case LibraryItem.ARTIST: {
+                const artistSongsResponse = await getAlbumArtistSongsById({
+                    id: args.id,
+                    query: args.params,
+                    queryClient,
+                    serverId,
+                });
+                songs.push(...artistSongsResponse.items);
+                break;
+            }
+
+            case LibraryItem.FOLDER: {
+                const folderSongsResponse = await getSongsByFolder({
+                    id: args.id,
+                    query: args.params,
+                    queryClient,
+                    serverId,
+                });
+                songs.push(...folderSongsResponse.items);
+                break;
+            }
+
+            case LibraryItem.GENRE: {
+                const genreSongsResponse = await getGenreSongsById({
+                    id: args.id,
+                    query: args.params,
+                    queryClient,
+                    serverId,
+                });
+                songs.push(...genreSongsResponse.items);
+                break;
+            }
+
+            case LibraryItem.PLAYLIST: {
+                const promises: Promise<PlaylistSongListResponse>[] = [];
+
+                for (const id of args.id) {
+                    promises.push(
+                        getPlaylistSongsById({
+                            id,
+                            query: args.params,
+                            queryClient,
+                            serverId,
+                        }),
+                    );
+                }
+
+                const results = await Promise.all(promises);
+                songs.push(...results.flatMap((r) => r.items));
+                break;
+            }
+        }
+
+        return songs;
+    } finally {
+        args.signal?.removeEventListener('abort', onAbort);
+    }
 }
 
 export const useIsPlayerFetching = () => {

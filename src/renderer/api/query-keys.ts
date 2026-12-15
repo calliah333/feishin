@@ -284,7 +284,7 @@ export const queryKeys: Record<
         list: (serverId: string) => [serverId, 'musicFolders', 'list'] as const,
     },
     player: {
-        fetch: (meta?: any) => {
+        fetch: (meta?: { [key: string]: any; serverId?: string }) => {
             if (meta) {
                 return ['player', 'fetch', meta] as const;
             }
@@ -435,12 +435,18 @@ export const queryKeys: Record<
         },
         root: (serverId: string) => [serverId, 'songs'] as const,
         similar: (serverId: string, query?: SimilarSongsQuery) => {
-            if (query) return [serverId, 'song', 'similar', query] as const;
-            return [serverId, 'song', 'similar'] as const;
+            if (query) return [serverId, 'songs', 'similar', query] as const;
+            return [serverId, 'songs', 'similar'] as const;
         },
     },
     tags: {
-        list: (serverId: string, type: string) => [serverId, 'tags', type] as const,
+        list: (serverId: string, type: string, folder?: string) => {
+            if (folder) {
+                return [serverId, 'tags', type, folder] as const;
+            }
+
+            return [serverId, 'tags', type] as const;
+        },
     },
     users: {
         list: (serverId: string, query?: UserListQuery) => {

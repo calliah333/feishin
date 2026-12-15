@@ -270,7 +270,11 @@ const randomFetchQuery = (args: {
                 query: args.query,
             });
         },
-        queryKey: queryKeys.player.fetch(),
+        queryKey: queryKeys.player.fetch({
+            query: args.query,
+            serverId: args.serverId,
+            type: 'shuffleAll',
+        }),
     });
 };
 

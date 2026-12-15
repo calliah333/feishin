@@ -142,6 +142,8 @@ export const FeaturedGenres = () => {
     );
 };
 
+let genreFetchNonce = 0;
+
 const GenrePlayButton = ({ genre }: { genre: Genre }) => {
     const queryClient = useQueryClient();
     const isPlayerFetching = useIsPlayerFetching();
@@ -154,9 +156,9 @@ const GenrePlayButton = ({ genre }: { genre: Genre }) => {
 
             const data = await queryClient.fetchQuery({
                 gcTime: 0,
-                queryFn: () => {
+                queryFn: ({ signal }) => {
                     return api.controller.getRandomSongList({
-                        apiClientProps: { serverId },
+                        apiClientProps: { serverId, signal },
                         query: {
                             genre: genre.id,
                             limit: 100,
@@ -164,7 +166,11 @@ const GenrePlayButton = ({ genre }: { genre: Genre }) => {
                         },
                     });
                 },
-                queryKey: queryKeys.player.fetch(),
+                queryKey: queryKeys.player.fetch({
+                    genreId: genre.id,
+                    nonce: ++genreFetchNonce,
+                    serverId,
+                }),
                 staleTime: 0,
             });
 

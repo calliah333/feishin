@@ -48,7 +48,7 @@ export const sharedQueries = {
                     query: args.query,
                 });
             },
-            queryKey: queryKeys.tags.list(args.serverId || '', args.query.type),
+            queryKey: queryKeys.tags.list(args.serverId || '', args.query.type, args.query.folder),
             staleTime: 1000 * 60 * 24,
             structuralSharing: false,
             ...args.options,
