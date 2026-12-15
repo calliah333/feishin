@@ -125,7 +125,7 @@ export const useScrobble = () => {
     const scrobbleSettings = usePlaybackSettings().scrobble;
     const isScrobbleEnabled = scrobbleSettings?.enabled;
     const isPrivateModeEnabled = useAppStore((state) => state.privateMode);
-    const sendScrobble = useSendScrobble();
+    const { mutate: sendScrobbleMutate } = useSendScrobble();
     const currentSong = usePlayerSong();
     const playbackRate = usePlayerSpeed();
 
@@ -152,6 +152,13 @@ export const useScrobble = () => {
     const lastSeekEventRef = useRef<number>(0);
     const songChangeTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const notifyTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    useEffect(() => {
+        return () => {
+            clearTimeout(songChangeTimeoutRef.current);
+            clearTimeout(notifyTimeoutRef.current);
+        };
+    }, []);
 
     useEffect(() => {
         imageUrlRef.current = imageUrl;
@@ -215,7 +222,7 @@ export const useScrobble = () => {
                 return;
             }
 
-            sendScrobble.mutate(
+            sendScrobbleMutate(
                 {
                     apiClientProps: { serverId: song._serverId || '' },
                     query: {
@@ -241,7 +248,7 @@ export const useScrobble = () => {
                 },
             );
         },
-        [playbackRate, sendScrobble],
+        [playbackRate, sendScrobbleMutate],
     );
 
     const handleScrobbleFromProgress = useCallback(
@@ -311,7 +318,7 @@ export const useScrobble = () => {
             if (isJellyfinResumable) {
                 const timeSinceLastProgress = currentTime - lastProgressEventRef.current;
                 if (timeSinceLastProgress >= 10) {
-                    sendScrobble.mutate(
+                    sendScrobbleMutate(
                         {
                             apiClientProps: { serverId: currentSong._serverId || '' },
                             query: {
@@ -347,7 +354,7 @@ export const useScrobble = () => {
                 });
 
                 if (shouldSubmitScrobble) {
-                    sendScrobble.mutate(
+                    sendScrobbleMutate(
                         {
                             apiClientProps: { serverId: currentSong._serverId || '' },
                             query: {
@@ -355,7 +362,10 @@ export const useScrobble = () => {
                                 id: currentSong.id,
                                 mediaType: mediaType,
                                 playbackRate: playbackRate,
-                                position: getPositionValue(currentSong.duration ?? 0, useTicks),
+                                position: getPositionValue(
+                                    (currentSong.duration ?? 0) / 1000,
+                                    useTicks,
+                                ),
                                 submission: true,
                             },
                         },
@@ -377,7 +387,7 @@ export const useScrobble = () => {
         [
             isScrobbleEnabled,
             isPrivateModeEnabled,
-            sendScrobble,
+            sendScrobbleMutate,
             playbackRate,
             sendProgressAfterSubmission,
         ],
@@ -450,7 +460,7 @@ export const useScrobble = () => {
 
                 // Send stop first to avoid Jellyfin clearing the now-playing report for the new song
                 if (previousSong?.id && !skipStopScrobble) {
-                    sendScrobble.mutate(
+                    sendScrobbleMutate(
                         {
                             apiClientProps: { serverId: previousSong._serverId || '' },
                             query: {
@@ -478,7 +488,7 @@ export const useScrobble = () => {
 
                 // Send start scrobble when song changes and the new song is playing
                 if (currentStatus === PlayerStatus.PLAYING && currentSong?.id) {
-                    sendScrobble.mutate(
+                    sendScrobbleMutate(
                         {
                             apiClientProps: { serverId: currentSong._serverId || '' },
                             query: {
@@ -512,7 +522,7 @@ export const useScrobble = () => {
             isScrobbleEnabled,
             isPrivateModeEnabled,
             flushScrobbleDebug,
-            sendScrobble,
+            sendScrobbleMutate,
             playbackRate,
         ],
     );
@@ -572,7 +582,7 @@ export const useScrobble = () => {
                 return;
             }
 
-            sendScrobble.mutate(
+            sendScrobbleMutate(
                 {
                     apiClientProps: { serverId: currentSong._serverId || '' },
                     query: {
@@ -595,7 +605,13 @@ export const useScrobble = () => {
             );
             flushScrobbleDebug();
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, sendScrobble, playbackRate, flushScrobbleDebug],
+        [
+            isScrobbleEnabled,
+            isPrivateModeEnabled,
+            sendScrobbleMutate,
+            playbackRate,
+            flushScrobbleDebug,
+        ],
     );
 
     const handleScrobbleFromStatus = useCallback(
@@ -624,7 +640,7 @@ export const useScrobble = () => {
 
             // Send pause event when status changes to paused
             if (properties.status === PlayerStatus.PAUSED && prev.status === PlayerStatus.PLAYING) {
-                sendScrobble.mutate(
+                sendScrobbleMutate(
                     {
                         apiClientProps: { serverId: currentSong._serverId || '' },
                         query: {
@@ -649,7 +665,7 @@ export const useScrobble = () => {
 
             // Send unpause event when status changes to playing (from paused)
             if (properties.status === PlayerStatus.PLAYING && prev.status === PlayerStatus.PAUSED) {
-                sendScrobble.mutate(
+                sendScrobbleMutate(
                     {
                         apiClientProps: { serverId: currentSong._serverId || '' },
                         query: {
@@ -679,7 +695,7 @@ export const useScrobble = () => {
                 stoppedSongIdRef.current === currentSong._uniqueId
             ) {
                 stoppedSongIdRef.current = undefined;
-                sendScrobble.mutate(
+                sendScrobbleMutate(
                     {
                         apiClientProps: { serverId: currentSong._serverId || '' },
                         query: {
@@ -708,7 +724,7 @@ export const useScrobble = () => {
                 prev.status !== PlayerStatus.STOPPED
             ) {
                 stoppedSongIdRef.current = currentSong._uniqueId;
-                sendScrobble.mutate(
+                sendScrobbleMutate(
                     {
                         apiClientProps: { serverId: currentSong._serverId || '' },
                         query: {
@@ -733,7 +749,13 @@ export const useScrobble = () => {
 
             flushScrobbleDebug();
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, flushScrobbleDebug, sendScrobble, playbackRate],
+        [
+            isScrobbleEnabled,
+            isPrivateModeEnabled,
+            flushScrobbleDebug,
+            sendScrobbleMutate,
+            playbackRate,
+        ],
     );
 
     const handleScrobbleFromRepeat = useCallback(() => {
@@ -756,7 +778,7 @@ export const useScrobble = () => {
         listenedMsRef.current = 0;
         lastListenSampleTimeRef.current = null;
 
-        sendScrobble.mutate(
+        sendScrobbleMutate(
             {
                 apiClientProps: { serverId: currentSong._serverId || '' },
                 query: {
@@ -779,7 +801,13 @@ export const useScrobble = () => {
             },
         );
         flushScrobbleDebug();
-    }, [isScrobbleEnabled, isPrivateModeEnabled, sendScrobble, playbackRate, flushScrobbleDebug]);
+    }, [
+        isScrobbleEnabled,
+        isPrivateModeEnabled,
+        sendScrobbleMutate,
+        playbackRate,
+        flushScrobbleDebug,
+    ]);
 
     // Update previous timestamp on progress for use in status change handler
     const handleProgressUpdate = useCallback(
@@ -817,7 +845,7 @@ export const useScrobble = () => {
                     return;
                 }
 
-                sendScrobble.mutate(
+                sendScrobbleMutate(
                     {
                         apiClientProps: { serverId: song._serverId || '' },
                         query: {
@@ -825,7 +853,7 @@ export const useScrobble = () => {
                             id: song.id,
                             mediaType: mediaType,
                             playbackRate: playbackRate,
-                            position: getPositionValue(song.duration ?? 0, useTicks),
+                            position: getPositionValue((song.duration ?? 0) / 1000, useTicks),
                             submission: true,
                         },
                     },
@@ -868,7 +896,7 @@ export const useScrobble = () => {
         isScrobbleEnabled,
         playbackRate,
         sendProgressAfterSubmission,
-        sendScrobble,
+        sendScrobbleMutate,
     ]);
 
     usePlayerEvents(

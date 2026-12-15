@@ -92,7 +92,6 @@ const mpvLog = (
     }
 };
 
-const MPV_BINARY_PATH = store.get('mpv_path') as string | undefined;
 const MACOS_MPV_BINARY_PATHS = ['/opt/homebrew/bin/mpv', '/usr/local/bin/mpv'];
 
 const prefetchPlaylistParams = [
@@ -129,8 +128,9 @@ const resolveMpvBinaryPath = async (binaryPath?: string) => {
         return binaryPath;
     }
 
-    if (MPV_BINARY_PATH) {
-        return MPV_BINARY_PATH;
+    const storedMpvPath = store.get('mpv_path') as string | undefined;
+    if (storedMpvPath) {
+        return storedMpvPath;
     }
 
     if (!isMacOS()) {
@@ -181,9 +181,10 @@ const createMpv = async (data: {
         log.info('mpv initialized', { binary: resolvedBinaryPath ?? 'bundled/default' });
     } catch (error: any) {
         log.error('mpv failed to start', error);
-    } finally {
-        await mpv.setMultipleProperties(properties || {});
+        throw error;
     }
+
+    await mpv.setMultipleProperties(properties || {});
 
     let previousPlaylistPos: number | undefined;
     const eventGeneration = playbackEventGeneration;
@@ -311,15 +312,16 @@ const setAudioPlayerFallback = (isError: boolean) => {
 
 ipcMain.on('player-set-properties', async (_event, data: Record<string, any>) => {
     mpvLog({ action: `Setting properties: ${JSON.stringify(data)}`, level: 'debug' });
-    if (data.length === 0) {
+    const keys = Object.keys(data);
+    if (keys.length === 0) {
         return;
     }
 
     try {
-        if (data.length === 1) {
-            getMpvInstance()?.setProperty(Object.keys(data)[0], Object.values(data)[0]);
+        if (keys.length === 1) {
+            await getMpvInstance()?.setProperty(keys[0], data[keys[0]]);
         } else {
-            getMpvInstance()?.setMultipleProperties(data);
+            await getMpvInstance()?.setMultipleProperties(data);
         }
     } catch (err: any | NodeMpvError) {
         mpvLog({ action: `Failed to set properties: ${JSON.stringify(data)}` }, err);
@@ -335,16 +337,23 @@ ipcMain.handle(
                 level: 'debug',
             });
 
-            // Clean up previous mpv instance
+            // Clean up previous mpv instance and wait for exit before binding the same socket
             suppressRendererPlaybackEvents = true;
             playbackEventGeneration += 1;
-            getMpvInstance()?.stop();
-            getMpvInstance()
-                ?.quit()
-                .catch((error) => {
-                    mpvLog({ action: 'Failed to quit existing MPV' }, error);
-                });
+            const prevInstance = getMpvInstance();
             mpvInstance = null;
+            if (prevInstance) {
+                try {
+                    await prevInstance.stop();
+                } catch {
+                    // Ignore stop error on shutdown
+                }
+                try {
+                    await quit(prevInstance);
+                } catch (error: any) {
+                    mpvLog({ action: 'Failed to quit existing MPV' }, error);
+                }
+            }
 
             mpvCreatePromise = createMpv(data);
             try {
@@ -369,6 +378,25 @@ ipcMain.handle(
                 action: `Attempting to initialize mpv with parameters: ${JSON.stringify(data)}`,
                 level: 'debug',
             });
+
+            if (mpvCreatePromise) {
+                try {
+                    await mpvCreatePromise;
+                } catch {
+                    // Ignore previous failed init
+                }
+            }
+
+            const existingInstance = getMpvInstance();
+            if (existingInstance) {
+                mpvInstance = null;
+                try {
+                    await quit(existingInstance);
+                } catch {
+                    // Ignore quit error on re-init
+                }
+            }
+
             mpvCreatePromise = createMpv(data);
             try {
                 mpvInstance = await mpvCreatePromise;
@@ -566,7 +594,7 @@ ipcMain.on('player-auto-next', async (_event, url?: string) => {
 // Sets the volume to the given value (0-100)
 ipcMain.on('player-volume', async (_event, value: number) => {
     try {
-        if (!value || value < 0 || value > 100) {
+        if (typeof value !== 'number' || Number.isNaN(value) || value < 0 || value > 100) {
             return;
         }
 
@@ -862,10 +890,7 @@ process.on('uncaughtException', async (error) => {
     });
 });
 
-// Handle unhandled rejections - cleanup mpv
-process.on('unhandledRejection', async (reason) => {
+// Log unhandled rejections without killing active MPV playback
+process.on('unhandledRejection', (reason) => {
     log.error('Unhandled rejection:', reason);
-    await cleanupMpv(true).catch(() => {
-        // Ignore cleanup errors
-    });
 });

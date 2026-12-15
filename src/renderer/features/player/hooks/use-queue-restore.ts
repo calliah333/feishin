@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '/@/renderer/api';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import {
+    isShuffleEnabled,
+    mapShuffledToQueueIndex,
     setTimestamp,
     useCurrentServerId,
     usePlayerActions,
@@ -47,9 +49,26 @@ export const QueueRestoreTimestampHook = () => {
 export const useInitialTimestampRestore = () => {
     const { mediaSeekToTimestamp } = usePlayerActions();
     const playerHydrated = usePlayerHydrated();
+    const [timestampHydrated, setTimestampHydrated] = useState(() =>
+        useTimestampStoreBase.persist.hasHydrated(),
+    );
     const currentSong = usePlayerSong();
     const playerStatus = usePlayerStatus();
-    const timestamp = useTimestampStoreBase((state) => state.timestamp);
+
+    useEffect(() => {
+        if (timestampHydrated) {
+            return;
+        }
+
+        if (useTimestampStoreBase.persist.hasHydrated()) {
+            setTimestampHydrated(true);
+            return;
+        }
+
+        return useTimestampStoreBase.persist.onFinishHydration(() => {
+            setTimestampHydrated(true);
+        });
+    }, [timestampHydrated]);
 
     const startupRestoreInitializedRef = useRef(false);
     const startupSeekArmedRef = useRef<null | number>(null);
@@ -113,22 +132,24 @@ export const useInitialTimestampRestore = () => {
             return;
         }
 
-        if (!playerHydrated || !currentSong) {
+        if (!playerHydrated || !timestampHydrated || !currentSong) {
             return;
         }
 
         startupRestoreInitializedRef.current = true;
         startupRestoreSessionHandled = true;
 
-        if (timestamp > 0) {
-            startupSeekArmedRef.current = timestamp;
+        const restoredTimestamp = useTimestampStoreBase.getState().timestamp;
+
+        if (restoredTimestamp > 0) {
+            startupSeekArmedRef.current = restoredTimestamp;
             startupSeekTargetUniqueIdRef.current = currentSong._uniqueId;
         }
 
         if (playerStatus === PlayerStatus.PLAYING) {
             applyStartupSeek();
         }
-    }, [applyStartupSeek, currentSong, playerHydrated, playerStatus, timestamp]);
+    }, [applyStartupSeek, currentSong, playerHydrated, playerStatus, timestampHydrated]);
 
     usePlayerEvents(
         {
@@ -168,10 +189,17 @@ export const useSaveQueue = () => {
                 throw new Error(`${t('error.multipleServerSaveQueueError')}`);
             }
 
+            const currentIndex =
+                queue.items.length > 0
+                    ? isShuffleEnabled(state)
+                        ? mapShuffledToQueueIndex(state.player.index, state.queue.shuffled)
+                        : state.player.index
+                    : undefined;
+
             return api.controller.savePlayQueue({
                 apiClientProps: { serverId },
                 query: {
-                    currentIndex: queue.items.length > 0 ? state.player.index : undefined,
+                    currentIndex,
                     positionMs: useTimestampStoreBase.getState().timestamp * 1000,
                     songs: queue.items.map((item) => item.id),
                 },

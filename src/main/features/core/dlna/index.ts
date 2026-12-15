@@ -1,14 +1,7 @@
 import { ChildProcess, execSync, spawn } from 'child_process';
 import { createHash } from 'crypto';
-import { ipcMain } from 'electron';
-import {
-    createReadStream,
-    existsSync,
-    promises as fsPromises,
-    readdirSync,
-    statSync,
-    unlinkSync,
-} from 'fs';
+import { app, ipcMain } from 'electron';
+import { createReadStream, existsSync, promises as fsPromises, statSync, unlinkSync } from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
@@ -141,18 +134,18 @@ let expectedGroupMemberCount = -1;
 let topologyRefreshAttempt = 0;
 let pendingTopologyRefreshTimeout: NodeJS.Timeout | null = null;
 
-cleanupTempFiles();
+void app.whenReady().then(() => cleanupTempFiles());
 
-function cleanupTempFiles() {
+async function cleanupTempFiles() {
     servedTempFiles.clear();
     try {
         const tmpDir = os.tmpdir();
-        const files = readdirSync(tmpDir);
-        for (const file of files) {
-            if (file.startsWith('dlna-speed-') && file.endsWith('.mp3')) {
-                unlinkSync(path.join(tmpDir, file));
-            }
-        }
+        const files = await fsPromises.readdir(tmpDir);
+        await Promise.all(
+            files
+                .filter((file) => file.startsWith('dlna-speed-') && file.endsWith('.mp3'))
+                .map((file) => fsPromises.unlink(path.join(tmpDir, file)).catch(() => {})),
+        );
     } catch (err) {
         dlnaLog('Failed to cleanup temp files', err);
     }
@@ -460,22 +453,42 @@ async function ensureEventServer(): Promise<void> {
                     const parts = range.replace(/bytes=/, '').split('-');
                     const start = parseInt(parts[0], 10);
                     const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-                    const chunksize = end - start + 1;
-                    const file = createReadStream(resolvedPath, { end, start });
+                    if (
+                        Number.isNaN(start) ||
+                        Number.isNaN(end) ||
+                        start < 0 ||
+                        end < start ||
+                        start >= fileSize
+                    ) {
+                        res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+                        return res.end();
+                    }
+                    const clampedEnd = Math.min(end, fileSize - 1);
+                    const chunksize = clampedEnd - start + 1;
+                    const file = createReadStream(resolvedPath, { end: clampedEnd, start });
+                    file.on('error', (err) => {
+                        dlnaLog('Range stream error', err);
+                        if (!res.writableEnded) res.end();
+                    });
                     res.writeHead(206, {
                         'Accept-Ranges': 'bytes',
                         'Content-Length': chunksize,
-                        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+                        'Content-Range': `bytes ${start}-${clampedEnd}/${fileSize}`,
                         'Content-Type': 'audio/mpeg',
                     });
                     file.pipe(res);
                 } else {
+                    const file = createReadStream(resolvedPath);
+                    file.on('error', (err) => {
+                        dlnaLog('File stream error', err);
+                        if (!res.writableEnded) res.end();
+                    });
                     res.writeHead(200, {
                         'Accept-Ranges': 'bytes',
                         'Content-Length': fileSize,
                         'Content-Type': 'audio/mpeg',
                     });
-                    createReadStream(resolvedPath).pipe(res);
+                    file.pipe(res);
                 }
             } catch (err) {
                 dlnaLog('Static file serve error', err);
@@ -500,6 +513,9 @@ async function ensureEventServer(): Promise<void> {
             else handleEventNotify(body);
         });
         return;
+    });
+    eventServer.on('error', (err) => {
+        dlnaLog('Event callback server error', err);
     });
     await new Promise<void>((resolve) => {
         eventServer!.listen(0, '0.0.0.0', () => {
@@ -2018,7 +2034,9 @@ ipcMain.on('dlna-pause', async () => {
         dlnaLog('Failed to pause', err);
         if (err?.message?.includes('701') || err?.message?.includes('500')) {
             setTimeout(() => {
-                if (isPausedIntentionally) pause(connectedDevice!).catch(() => {});
+                if (isPausedIntentionally && connectedDevice) {
+                    pause(connectedDevice).catch(() => {});
+                }
             }, 1500);
         }
     }
@@ -2298,4 +2316,13 @@ ipcMain.on('dlna-cancel-speed-file', () => {
 ipcMain.on('dlna-destroy-speed-proxy', () => {
     stopSpeedProxy();
     stopCurrentTranscode();
+});
+
+app.on('before-quit', () => {
+    stopSpeedProxy();
+    stopCurrentTranscode();
+    if (eventServer) {
+        eventServer.close();
+        eventServer = null;
+    }
 });

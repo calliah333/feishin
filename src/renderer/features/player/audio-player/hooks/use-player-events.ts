@@ -159,6 +159,10 @@ function createPlayerEvents(callbacks: PlayerEventsCallbacks): PlayerEvents {
         eventEmitter.on('MEDIA_PREV', callbacks.onMediaPrev);
     }
 
+    if (callbacks.onPlayerLyricsFetched) {
+        eventEmitter.on('PLAYER_LYRICS_FETCHED', callbacks.onPlayerLyricsFetched);
+    }
+
     if (callbacks.onPlayerSeekToTimestamp) {
         eventEmitter.on('PLAYER_SEEK_TO_TIMESTAMP', callbacks.onPlayerSeekToTimestamp);
     }
@@ -197,6 +201,9 @@ function createPlayerEvents(callbacks: PlayerEventsCallbacks): PlayerEvents {
                 eventEmitter.off('MEDIA_PREV', callbacks.onMediaPrev);
             }
 
+            if (callbacks.onPlayerLyricsFetched) {
+                eventEmitter.off('PLAYER_LYRICS_FETCHED', callbacks.onPlayerLyricsFetched);
+            }
             if (callbacks.onPlayerSeekToTimestamp) {
                 eventEmitter.off('PLAYER_SEEK_TO_TIMESTAMP', callbacks.onPlayerSeekToTimestamp);
             }

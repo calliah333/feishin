@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
 import Player from 'mpris-service';
 
 import { getMainWindow, showMainWindow } from '/@/main/index';
@@ -18,7 +18,11 @@ const mprisPlayer = Player({
 });
 
 mprisPlayer.on('quit', () => {
-    process.exit();
+    app.quit();
+});
+
+mprisPlayer.on('error', (error: unknown) => {
+    log.error('MPRIS error:', error);
 });
 
 const hasData = (): boolean => {
@@ -181,7 +185,7 @@ ipcMain.on(
                 'mpris:artUrl': imageUrl || null,
                 'mpris:length': song.duration ? Math.round((song.duration || 0) * 1e3) : null,
                 'mpris:trackid': song.id
-                    ? mprisPlayer.objectPath(`track/${song.id?.replace('-', '')}`)
+                    ? mprisPlayer.objectPath(`track/${song.id.replace(/[^A-Za-z0-9_]/g, '_')}`)
                     : '',
                 'xesam:album': song.album || null,
                 'xesam:albumArtist': song.albumArtists?.length

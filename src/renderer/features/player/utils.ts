@@ -361,7 +361,11 @@ const getSongFieldValue = (song: Song, field: string): boolean | null | number |
     }
 };
 
-const matchesFilter = (song: Song, filter: PlayerFilter): boolean => {
+const matchesFilter = (
+    song: Song,
+    filter: PlayerFilter,
+    compiledRegex?: null | RegExp,
+): boolean => {
     const songValue = getSongFieldValue(song, filter.field);
     const filterValue = filter.value;
 
@@ -384,6 +388,12 @@ const matchesFilter = (song: Song, filter: PlayerFilter): boolean => {
         case 'notContains':
             return !String(songValue).toLowerCase().includes(String(filterValue).toLowerCase());
         case 'regex': {
+            if (compiledRegex === null) {
+                return false;
+            }
+            if (compiledRegex) {
+                return compiledRegex.test(String(songValue));
+            }
             try {
                 const regex = new RegExp(String(filterValue), 'i');
                 return regex.test(String(songValue));
@@ -418,14 +428,31 @@ export const filterSongsByPlayerFilters = (songs: Song[], filters: PlayerFilter[
         return songs;
     }
 
+    // Precompile regex filters once instead of per song
+    const compiledFilters = validFilters.map((filter) => {
+        if (filter.operator !== 'regex') {
+            return { compiledRegex: undefined as null | RegExp | undefined, filter };
+        }
+        try {
+            return {
+                compiledRegex: new RegExp(String(filter.value), 'i') as null | RegExp,
+                filter,
+            };
+        } catch {
+            return { compiledRegex: null as null | RegExp, filter };
+        }
+    });
+
     // Track filtered songs and their matching conditions
     const filteredSongs: Array<{ filter: PlayerFilter; song: Song }> = [];
 
     // Filter OUT songs that match any of the filters (exclude matching songs)
     const filtered = songs.filter((song) => {
-        const matchingFilter = validFilters.find((filter) => matchesFilter(song, filter));
-        if (matchingFilter) {
-            filteredSongs.push({ filter: matchingFilter, song });
+        const matching = compiledFilters.find(({ compiledRegex, filter }) =>
+            matchesFilter(song, filter, compiledRegex),
+        );
+        if (matching) {
+            filteredSongs.push({ filter: matching.filter, song });
             return false;
         }
         return true;
