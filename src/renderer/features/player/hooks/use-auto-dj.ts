@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { runAutoDjAlbumIds } from '/@/renderer/features/player/auto-dj/auto-dj-albums';
 import { runAutoDjSongs } from '/@/renderer/features/player/auto-dj/auto-dj-songs';
-import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
+import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     AUTO_DJ_STRATEGY,
     isShuffleEnabled,
@@ -28,7 +28,7 @@ export const useAutoDJ = () => {
     const server = useCurrentServer();
     const player = usePlayer();
     const settings = useAutoDJSettings();
-    const isFetching = useIsPlayerFetching();
+    const isRunningRef = useRef(false);
 
     const hasSimilarSongsMusicFolder = hasFeature(server, ServerFeature.SIMILAR_SONGS_MUSIC_FOLDER);
 
@@ -46,13 +46,13 @@ export const useAutoDJ = () => {
                     remaining = state.queue.shuffled.length - index - 1;
                     index = mapShuffledToQueueIndex(index, state.queue.shuffled);
                 } else {
-                    remaining = queue.items.slice(index + 1).length;
+                    remaining = Math.max(0, queue.items.length - index - 1);
                 }
 
                 return { index, remaining, song: queue.items[index] };
             },
             async (properties) => {
-                if (!settings.enabled) {
+                if (!settings.enabled || isRunningRef.current) {
                     return;
                 }
 
@@ -63,6 +63,12 @@ export const useAutoDJ = () => {
                 if (properties.remaining >= settings.timing) {
                     return;
                 }
+
+                if (!serverId) {
+                    return;
+                }
+
+                isRunningRef.current = true;
 
                 logger.info('Auto DJ triggered', {
                     remaining: properties.remaining,
@@ -91,10 +97,6 @@ export const useAutoDJ = () => {
                     };
 
                     if (settings.mode === 'albums') {
-                        if (!serverId) {
-                            return;
-                        }
-
                         const queueAlbumIdSet = new Set(
                             queue.items
                                 .map((item) => item.albumId)
@@ -124,10 +126,6 @@ export const useAutoDJ = () => {
                         return;
                     }
 
-                    if (!serverId) {
-                        return;
-                    }
-
                     const queueSongIdSet = new Set(queue.items.map((item) => item.id));
 
                     const songsToAdd = await runAutoDjSongs({
@@ -149,6 +147,8 @@ export const useAutoDJ = () => {
                         error: (error as Error).message,
                         songId: properties.song?.id,
                     });
+                } finally {
+                    isRunningRef.current = false;
                 }
             },
             {
@@ -161,7 +161,6 @@ export const useAutoDJ = () => {
         return () => unsubscribe();
     }, [
         hasSimilarSongsMusicFolder,
-        isFetching,
         player,
         queryClient,
         server,

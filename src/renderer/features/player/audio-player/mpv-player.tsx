@@ -31,7 +31,6 @@ export function MpvPlayer() {
     const { audioFadeOnStatusChange, preservePitch } = usePlaybackSettings();
 
     const [localPlayerStatus, setLocalPlayerStatus] = useState<PlayerStatus>(status);
-    const [isTransitioning, setIsTransitioning] = useState(false);
     const fadeIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
     const fadeAndSetStatus = useCallback(
@@ -80,11 +79,6 @@ export function MpvPlayer() {
         [],
     );
 
-    const onProgress = useCallback(() => {
-        // Progress callback is now only used for transition logic
-        // Timestamp updates are handled separately in useEffect
-    }, []);
-
     const handleOnEnded = useCallback(() => {
         // When mpv auto-advances to the next song (position 1 becomes position 0),
         // we need to update the player store first, then update the mpv queue with the new next song
@@ -94,10 +88,9 @@ export function MpvPlayer() {
         // Update the mpv queue with the new next song
         // The engine will handle the queue update through the useEffect when nextSong changes
         playerRef.current?.setVolume(volume);
-        setIsTransitioning(false);
 
         return playerData;
-    }, [mediaAutoNext, volume, setIsTransitioning]);
+    }, [mediaAutoNext, volume]);
 
     const player = usePlayer();
 
@@ -187,9 +180,7 @@ export function MpvPlayer() {
     return (
         <MpvPlayerEngine
             isMuted={isMuted}
-            isTransitioning={isTransitioning}
             onEnded={handleOnEnded}
-            onProgress={onProgress}
             playerRef={playerRef}
             playerStatus={localPlayerStatus}
             preservePitch={preservePitch}

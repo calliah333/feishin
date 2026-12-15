@@ -156,6 +156,7 @@ export const JukeboxPlayerEngine = (props: JukeboxPlayerEngineProps) => {
     const lastServerIndexRef = useRef<number>(-1);
     const isChangingTrackRef = useRef<boolean>(false);
     const serverPlayingRef = useRef<boolean>(false);
+    const lastSentGainRef = useRef<null | number>(null);
     const queueRefs: JukeboxQueueRefs = {
         lastCurrentTrackIdRef,
         lastNextTrackIdRef,
@@ -191,6 +192,7 @@ export const JukeboxPlayerEngine = (props: JukeboxPlayerEngineProps) => {
 
         const syncFromServer = async () => {
             setIsSyncedFromServer(false);
+            lastSentGainRef.current = null;
 
             const res = await callApi('get');
             if (cancelled) {
@@ -219,6 +221,7 @@ export const JukeboxPlayerEngine = (props: JukeboxPlayerEngineProps) => {
             serverPlayingRef.current = playing;
 
             if (gain !== undefined) {
+                lastSentGainRef.current = gain;
                 setGainValue(gain);
             }
 
@@ -323,6 +326,11 @@ export const JukeboxPlayerEngine = (props: JukeboxPlayerEngineProps) => {
         }
 
         const gain = isMuted ? 0 : gainValue;
+        if (lastSentGainRef.current === gain) {
+            return;
+        }
+
+        lastSentGainRef.current = gain;
         callApi('setGain', { gain });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [gainValue, isMuted, isSyncedFromServer]);
@@ -364,7 +372,6 @@ export const JukeboxPlayerEngine = (props: JukeboxPlayerEngineProps) => {
                     isChangingTrackRef.current = false;
                 }
 
-                lastServerIndexRef.current = currentIndex;
                 return;
             }
 
@@ -410,9 +417,8 @@ export const JukeboxPlayerEngine = (props: JukeboxPlayerEngineProps) => {
             callApi('skip', { index: 0, offset: Math.floor(seconds) });
         },
         setVolume(vol: number) {
-            const gain = vol / 100;
+            const gain = Math.min(1, Math.max(0, vol / 100));
             setGainValue(gain);
-            callApi('setGain', { gain });
         },
     }));
 

@@ -401,35 +401,10 @@ export function WebPlayer() {
     }, []);
 
     useEffect(() => {
-        if (status !== PlayerStatus.PLAYING) {
+        if (status !== PlayerStatus.PLAYING || localPlayerStatus === PlayerStatus.PLAYING) {
             return;
         }
-
-        const interval = setInterval(() => {
-            const activePlayer =
-                num === 1 ? playerRef.current?.player1() : playerRef.current?.player2();
-            const internalPlayer =
-                activePlayer?.ref?.getInternalPlayer() as HTMLAudioElement | null;
-
-            if (!internalPlayer) {
-                return;
-            }
-
-            const currentTime = internalPlayer.currentTime;
-
-            if (
-                transitionType === PlayerStyle.CROSSFADE ||
-                transitionType === PlayerStyle.GAPLESS
-            ) {
-                setTimestamp(currentTime);
-            }
-        }, 500);
-
-        return () => clearInterval(interval);
-    }, [status, num, setTimestamp, transitionType]);
-
-    useEffect(() => {
-        if (status !== PlayerStatus.PLAYING || localPlayerStatus === PlayerStatus.PLAYING) {
+        if (pendingLocalSeekRef.current > 0) {
             return;
         }
         if (fadeIntervalRef.current) {
