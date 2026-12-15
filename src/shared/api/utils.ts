@@ -442,7 +442,11 @@ export const sortAlbumArtistList = (
             break;
 
         case AlbumArtistListSort.FAVORITED:
-            results = orderBy(artists, ['starred'], [order]);
+            results = orderBy(
+                artists,
+                ['userFavorite', (v) => v.name.toLowerCase()],
+                [order, 'asc'],
+            );
             break;
 
         case AlbumArtistListSort.NAME:
@@ -477,7 +481,11 @@ export const sortAlbumList = (albums: Album[], sortBy: AlbumListSort, sortOrder:
             results = orderBy(results, ['duration'], [order]);
             break;
         case AlbumListSort.FAVORITED:
-            results = orderBy(results, ['starred'], [order]);
+            results = orderBy(
+                results,
+                ['userFavorite', (v) => v.name.toLowerCase()],
+                [order, 'asc'],
+            );
             break;
         case AlbumListSort.ID:
             results = sortOrder === SortOrder.DESC ? [...results].reverse() : results;

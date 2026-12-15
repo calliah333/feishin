@@ -549,8 +549,14 @@ export const jfApiClient = (args: {
                 };
             } catch (e: any | AxiosError | Error) {
                 if (isAxiosError(e)) {
+                    if (axios.isCancel(e) || e.code === 'ERR_CANCELED') {
+                        throw e;
+                    }
                     if (e.code === 'ERR_NETWORK') {
                         throw new Error(i18n.t('error.networkError') as string);
+                    }
+                    if (!e.response) {
+                        throw e;
                     }
 
                     const error = e as AxiosError;

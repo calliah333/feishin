@@ -139,6 +139,7 @@ class ConsoleLogger implements Logger {
     debug: LogFn = NO_OP;
     error: LogFn = NO_OP;
     info: LogFn = NO_OP;
+    isDebugEnabled = false;
     updateLogLevel: (level: LogLevel) => void;
     warn: LogFn = NO_OP;
 
@@ -160,7 +161,12 @@ class ConsoleLogger implements Logger {
     private initializeLoggers(level: LogLevel) {
         const withDebounce = (logLevel: LogSeverity): LogFn => {
             return (message?: any, meta?: any) => {
-                const key = JSON.stringify([logLevel, message, meta]);
+                let key: string;
+                try {
+                    key = JSON.stringify([logLevel, message, meta]);
+                } catch {
+                    key = JSON.stringify([logLevel, String(message ?? ''), String(meta)]);
+                }
                 const now = Date.now();
                 const existing = DEBOUNCE_MAP.get(key);
 
@@ -173,6 +179,7 @@ class ConsoleLogger implements Logger {
             };
         };
 
+        this.isDebugEnabled = level === 'debug';
         this.error = withDebounce('error');
         this.warn = withDebounce('warn');
         this.info = withDebounce('info');

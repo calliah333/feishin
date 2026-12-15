@@ -403,13 +403,14 @@ axiosClient.defaults.paramsSerializer = (params) => {
 axiosClient.interceptors.response.use(
     (response) => {
         const data = response.data;
-        if (data['subsonic-response'].status !== 'ok') {
+        const subsonicResponse = data?.['subsonic-response'];
+        if (subsonicResponse && subsonicResponse.status !== 'ok') {
             // Suppress code related to non-linked lastfm or spotify from Navidrome
-            if (data['subsonic-response'].error.code !== 0) {
+            if (subsonicResponse.error?.code !== 0) {
                 const currentServer = useAuthStore.getState().currentServer;
                 const isAuthenticated = Boolean(currentServer?.credential);
-                const errorCode = data['subsonic-response'].error.code;
-                const errorMessage = data['subsonic-response'].error.message as string | undefined;
+                const errorCode = subsonicResponse.error?.code;
+                const errorMessage = subsonicResponse.error?.message as string | undefined;
                 // Servers may return code as string ("40") — coerce before comparing
                 const numericCode = Number(errorCode);
                 const isAuthError = numericCode === SUBSONIC_AUTH_ERROR_CODE;
@@ -601,8 +602,14 @@ export const ssApiClient = (args: {
                 };
             } catch (e: any | AxiosError | Error) {
                 if (isAxiosError(e)) {
+                    if (axios.isCancel(e) || e.code === 'ERR_CANCELED') {
+                        throw e;
+                    }
                     if (e.code === 'ERR_NETWORK') {
                         throw new Error(i18n.t('error.networkError') as string);
+                    }
+                    if (!e.response) {
+                        throw e;
                     }
 
                     const error = e as AxiosError;
