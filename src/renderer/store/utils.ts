@@ -68,7 +68,9 @@ function playerStoreQueueKey(storeName: string): string {
     return `${storeName}-queue`;
 }
 
+let lastPersistedPlayerJson: string | undefined;
 let lastPersistedPlayerQueueRef: QueueData | undefined;
+let playerPersistChain: Promise<void> = Promise.resolve();
 
 export const playerStoreStorage: PersistStorage<unknown> = {
     getItem: async (name) => {
@@ -111,6 +113,7 @@ export const playerStoreStorage: PersistStorage<unknown> = {
     },
 
     removeItem: async (name) => {
+        lastPersistedPlayerJson = undefined;
         lastPersistedPlayerQueueRef = undefined;
         await del(name);
         await del(playerStoreQueueKey(name));
@@ -120,28 +123,48 @@ export const playerStoreStorage: PersistStorage<unknown> = {
         const { state: rawState, version } = value;
         const state = rawState as PlayerStorePersistedSlice;
         const player = state.player;
+        const playerJson = JSON.stringify({
+            state: { player },
+            version,
+        });
 
-        await set(
-            name,
-            JSON.stringify({
-                state: { player },
-                version,
-            }),
-        );
+        const shouldWritePlayer = playerJson !== lastPersistedPlayerJson;
+        if (shouldWritePlayer) {
+            lastPersistedPlayerJson = playerJson;
+        }
 
-        if (state.queue === undefined) {
+        const queueRef = state.queue;
+        const shouldDeleteQueue = queueRef === undefined;
+        const shouldWriteQueue = !shouldDeleteQueue && queueRef !== lastPersistedPlayerQueueRef;
+
+        if (shouldDeleteQueue) {
             lastPersistedPlayerQueueRef = undefined;
-            await del(playerStoreQueueKey(name));
+        } else if (shouldWriteQueue) {
+            lastPersistedPlayerQueueRef = queueRef;
+        }
+
+        if (!shouldWritePlayer && !shouldDeleteQueue && !shouldWriteQueue) {
             return;
         }
 
-        if (state.queue === lastPersistedPlayerQueueRef) {
-            return;
-        }
+        playerPersistChain = playerPersistChain
+            .then(async () => {
+                if (shouldWritePlayer) {
+                    await set(name, playerJson);
+                }
 
-        const cleaned = cleanQueueForPersistence(state.queue);
-        await set(playerStoreQueueKey(name), JSON.stringify(cleaned));
-        lastPersistedPlayerQueueRef = state.queue;
+                if (shouldDeleteQueue) {
+                    await del(playerStoreQueueKey(name));
+                } else if (shouldWriteQueue && queueRef) {
+                    const cleaned = cleanQueueForPersistence(queueRef);
+                    await set(playerStoreQueueKey(name), JSON.stringify(cleaned));
+                }
+            })
+            .catch((error) => {
+                logger.warn('Failed to persist player store', { error: String(error) });
+            });
+
+        await playerPersistChain;
     },
 };
 

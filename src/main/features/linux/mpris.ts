@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
 import Player from 'mpris-service';
 
 import { getMainWindow, showMainWindow } from '/@/main/index';
@@ -19,7 +19,11 @@ const mprisPlayer = Player({
 });
 
 mprisPlayer.on('quit', () => {
-    process.exit();
+    app.quit();
+});
+
+mprisPlayer.on('error', (error: unknown) => {
+    log.error('MPRIS error:', error);
 });
 
 const hasData = (): boolean => {

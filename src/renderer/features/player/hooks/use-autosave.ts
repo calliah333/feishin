@@ -13,9 +13,9 @@ export const useAutosave = () => {
     const { mutate: savePlayQueue } = useSaveQueue();
 
     useEffect(() => {
-        if (enabled && server?.type && server.type !== ServerType.JELLYFIN) {
+        if (enabled && count > 0 && server?.type && server.type !== ServerType.JELLYFIN) {
             if (currentSong?._uniqueId !== priorSongId.current) {
-                if (songCount.current === count) {
+                if (songCount.current >= count) {
                     savePlayQueue();
                     songCount.current = 1;
                 } else {

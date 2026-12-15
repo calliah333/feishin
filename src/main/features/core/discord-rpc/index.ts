@@ -1,5 +1,5 @@
 import { Client, SetActivity } from '@xhayper/discord-rpc';
-import { ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
 
 import log from '/@/main/logger';
 
@@ -8,13 +8,22 @@ const FEISHIN_DISCORD_APPLICATION_ID = '1165957668758900787';
 let client: Client | null = null;
 
 const createClient = async (clientId?: string) => {
-    client = new Client({
+    if (client) {
+        const previousClient = client;
+        client = null;
+        await previousClient.destroy().catch((error) => {
+            log.warn('Discord RPC destroy previous client failed', error);
+        });
+    }
+
+    const nextClient = new Client({
         clientId: clientId || FEISHIN_DISCORD_APPLICATION_ID,
     });
+    client = nextClient;
 
-    await client.login();
+    await nextClient.login();
 
-    return client;
+    return nextClient;
 };
 
 const isConnected = () => {
@@ -71,6 +80,11 @@ ipcMain.handle('discord-rpc-quit', () => {
     quit();
     client = null;
     log.info('Discord RPC quit');
+});
+
+app.on('before-quit', () => {
+    quit();
+    client = null;
 });
 
 export const discordRpc = {

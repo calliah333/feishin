@@ -30,7 +30,7 @@ export const PlayerbarWaveform = () => {
     const playerbarSlider = usePlayerbarSlider();
     const currentTime = usePlayerTimestamp();
     const containerRef = useRef<HTMLDivElement>(null);
-    const audioElementRef = useRef<HTMLAudioElement>(document.createElement('audio'));
+    const [audioElement] = useState<HTMLAudioElement>(() => document.createElement('audio'));
     const { mediaSeekToTimestamp } = usePlayer();
     const [isLoading, setIsLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
@@ -75,7 +75,7 @@ export const PlayerbarWaveform = () => {
         fillParent: true,
         height: 18,
         interact: false,
-        media: audioElementRef.current,
+        media: audioElement,
         normalize: playerbarSlider?.stretched ?? false,
         progressColor: primaryColor,
         waveColor,
