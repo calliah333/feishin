@@ -58,14 +58,22 @@ self.addEventListener('activate', (e) => {
 // WebSocket connection — offline resilience is unchanged, since a failed
 // fetch still falls back to whatever was last cached.
 async function networkFirst(request: Request): Promise<Response> {
+    const reqUrl = new URL(request.url);
+    const isCacheableStatic =
+        reqUrl.origin === self.location.origin && reqUrl.pathname !== '/credentials';
+
     try {
         const response = await fetch(request);
-        const cache = await caches.open(cacheName);
-        cache.put(request, response.clone());
+        if (isCacheableStatic && response.ok) {
+            const cache = await caches.open(cacheName);
+            await cache.put(request, response.clone());
+        }
         return response;
     } catch {
-        const cached = await caches.match(request);
-        if (cached) return cached;
+        if (isCacheableStatic) {
+            const cached = await caches.match(request);
+            if (cached) return cached;
+        }
         throw new Error(`No network and no cache entry for ${request.url}`);
     }
 }

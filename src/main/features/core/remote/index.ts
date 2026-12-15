@@ -31,10 +31,41 @@ async function initMpris() {
     if (isLinux()) {
         const mpris = await import('../../linux/mpris');
         mprisPlayer = mpris.mprisPlayer;
+
+        if (mprisPlayer) {
+            mprisPlayer.on('loopStatus', (event: string) => {
+                const repeat = event === 'Playlist' ? 'all' : event === 'Track' ? 'one' : 'none';
+
+                currentState.repeat = repeat as PlayerRepeat;
+                broadcast({ data: repeat, event: 'repeat' } as ServerEvent);
+            });
+
+            mprisPlayer.on('shuffle', (shuffle: boolean) => {
+                currentState.shuffle = shuffle;
+                broadcast({ data: shuffle, event: 'shuffle' });
+            });
+
+            mprisPlayer.on('volume', (vol: number) => {
+                let volume = Math.round(vol * 100);
+
+                if (volume > 100) {
+                    volume = 100;
+                } else if (volume < 0) {
+                    volume = 0;
+                }
+                currentState.volume = volume;
+                broadcast({ data: volume, event: 'volume' });
+                getMainWindow()?.webContents.send('request-volume', {
+                    volume,
+                });
+            });
+        }
     }
 }
 
-initMpris();
+initMpris().catch((error) => {
+    log.warn('Failed to initialize MPRIS bridge for remote server', error);
+});
 
 interface MimeType {
     css: string;
@@ -140,7 +171,7 @@ enum Encoding {
 }
 
 const GZIP_REGEX = /\bgzip\b/;
-const ZLIB_REGEX = /bdeflate\b/;
+const ZLIB_REGEX = /\bdeflate\b/;
 
 const currentState: SongState = {};
 let currentQueueState: { currentUniqueId: null | string; items: RemoteQueueItem[] } = {
@@ -453,9 +484,14 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
             });
 
             let settled = false;
+            let startupTimeout: ReturnType<typeof setTimeout> | undefined;
             const settle = (fn: () => void) => {
                 if (settled) return;
                 settled = true;
+                if (startupTimeout) {
+                    clearTimeout(startupTimeout);
+                    startupTimeout = undefined;
+                }
                 fn();
             };
 
@@ -468,6 +504,10 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
                 settle(() => reject(error));
             });
             wsServer = new WebSocketServer<typeof StatefulWebSocket>({ server });
+            wsServer.on('error', (error) => {
+                log.error('Remote WebSocket server error', { error, port: config.port });
+                settle(() => reject(error));
+            });
 
             wsServer!.on('connection', (ws: StatefulWebSocket) => {
                 let authFail: number | undefined;
@@ -492,6 +532,7 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
                 ws.on('error', log.error);
 
                 ws.on('close', () => {
+                    clearTimeout(authFail);
                     log.info('Remote client disconnected', { clients: wsServer?.clients.size });
                 });
 
@@ -731,6 +772,9 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
                             }
                             case 'volume': {
                                 let volume = Number(json.volume);
+                                if (!Number.isFinite(volume)) {
+                                    break;
+                                }
 
                                 if (volume > 100) {
                                     volume = 100;
@@ -791,8 +835,11 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
                 clearInterval(heartBeat);
             });
 
-            setTimeout(() => {
-                settle(() => reject(new Error('Server did not come up')));
+            startupTimeout = setTimeout(() => {
+                settle(() => {
+                    shutdownServer();
+                    reject(new Error('Server did not come up'));
+                });
             }, UP_TIMEOUT_MS);
         } catch (error) {
             reject(error);
@@ -972,34 +1019,9 @@ ipcMain.on('update-accent-color', (_event, color: { dark: string; light: string 
     broadcast({ data: color, event: 'accent-color' });
 });
 
-if (mprisPlayer) {
-    mprisPlayer.on('loopStatus', (event: string) => {
-        const repeat = event === 'Playlist' ? 'all' : event === 'Track' ? 'one' : 'none';
-
-        currentState.repeat = repeat as PlayerRepeat;
-        broadcast({ data: repeat, event: 'repeat' } as ServerEvent);
-    });
-
-    mprisPlayer.on('shuffle', (shuffle: boolean) => {
-        currentState.shuffle = shuffle;
-        broadcast({ data: shuffle, event: 'shuffle' });
-    });
-
-    mprisPlayer.on('volume', (vol: number) => {
-        let volume = Math.round(vol * 100);
-
-        if (volume > 100) {
-            volume = 100;
-        } else if (volume < 0) {
-            volume = 0;
-        }
-        currentState.volume = volume;
-        broadcast({ data: volume, event: 'volume' });
-        getMainWindow()?.webContents.send('request-volume', {
-            volume,
-        });
-    });
-}
+app.on('before-quit', () => {
+    shutdownServer();
+});
 
 ipcMain.on('update-position', (_event, position: number) => {
     currentState.position = position;
