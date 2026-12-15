@@ -50,6 +50,7 @@ import {
     getAlbumGroupRowCount,
     getAlbumGroupSpanHeight,
     getAlbumGroupStartRowIndex,
+    getTotalDataRowCount,
     isLastInAlbumGroup,
     ItemTableListColumn,
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
@@ -119,6 +120,8 @@ const hasRequiredStateItemProperties = (
         typeof (item as any)._itemType === 'string'
     );
 };
+
+const EMPTY_TABLE_DATA: unknown[] = [];
 
 export enum TableItemSize {
     COMPACT = 40,
@@ -415,6 +418,7 @@ const VirtualizedTableGrid = ({
             size: tableConfig.size,
             startRowIndex: tableConfig.startRowIndex,
             tableId: tableConfig.tableId,
+            totalDataRowCount: totalRowCount,
         }),
         [
             albumGroupContentHeights,
@@ -434,6 +438,7 @@ const VirtualizedTableGrid = ({
             pinnedRightColumnWidths,
             setAlbumGroupContentHeight,
             tableConfig,
+            totalRowCount,
         ],
     );
 
@@ -789,6 +794,7 @@ export interface TableItemProps {
     size?: ItemTableListProps['size'];
     startRowIndex?: number;
     tableId: string;
+    totalDataRowCount?: number;
 }
 
 interface ItemTableListProps {
@@ -1354,23 +1360,26 @@ const BaseItemTableList = ({
 
     const playerContext = usePlayer();
 
+    const shouldUseAccessor = typeof getItem === 'function' && typeof itemCount === 'number';
+
     const {
         dataWithGroups: dataWithGroupsFromModel,
         groupHeaderRowCount: groupHeaderRowCountFromModel,
     } = useTableRowModel({
-        data,
+        data: shouldUseAccessor ? EMPTY_TABLE_DATA : data,
         enableHeader,
         groups,
     });
 
-    const shouldUseAccessor = typeof getItem === 'function' && typeof itemCount === 'number';
-
     // Avoid constructing a massive row-model array for infinite lists.
     // Cell renderers use `getRowItem` accessor when provided.
+    // Recreate the placeholder array when `getItem` changes so cell memo
+    // comparators keying off `props.data` refresh visible cells as pages load.
     const dataWithGroups = useMemo<(null | unknown)[]>(() => {
         if (!shouldUseAccessor) return dataWithGroupsFromModel;
         return enableHeader ? [null] : [];
-    }, [dataWithGroupsFromModel, enableHeader, shouldUseAccessor]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dataWithGroupsFromModel, enableHeader, getItem, shouldUseAccessor]);
 
     const groupHeaderRowCount = useMemo(() => {
         if (!shouldUseAccessor) return groupHeaderRowCountFromModel;
@@ -1431,13 +1440,14 @@ const BaseItemTableList = ({
             // Grow the group's LAST row when the album image or wrapped album
             // info (title + artists + controls) needs more than the standard
             // combined row height. Other rows keep their standard height.
+            const totalDataRowCount = getTotalDataRowCount(cellProps);
             if (
                 cellProps?.hasAlbumGroupColumn &&
                 isLastInAlbumGroup(
                     index,
                     cellProps.getRowItem,
                     cellProps.enableHeader,
-                    cellProps.data.length,
+                    totalDataRowCount,
                 )
             ) {
                 const item = cellProps.getRowItem?.(index) as null | undefined | { album?: string };
@@ -1446,7 +1456,7 @@ const BaseItemTableList = ({
                         index,
                         cellProps.getRowItem,
                         cellProps.enableHeader,
-                        cellProps.data.length,
+                        totalDataRowCount,
                     );
                     const groupStartRowIndex = getAlbumGroupStartRowIndex(
                         index,
@@ -1526,6 +1536,7 @@ const BaseItemTableList = ({
             playerContext,
             size,
             tableId,
+            totalDataRowCount: totalRowCount,
         }),
         [
             albumGroupContentHeights,
@@ -1550,6 +1561,7 @@ const BaseItemTableList = ({
             shouldUseAccessor,
             size,
             tableId,
+            totalRowCount,
         ],
     );
 
@@ -1752,6 +1764,7 @@ const BaseItemTableList = ({
             playlistId: routePlaylistId,
             size,
             tableId,
+            totalDataRowCount: totalRowCount,
         }),
         [
             displayColumnWidths,
@@ -1779,6 +1792,7 @@ const BaseItemTableList = ({
             size,
             tableId,
             totalColumnCount,
+            totalRowCount,
         ],
     );
 
