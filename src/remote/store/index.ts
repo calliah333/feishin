@@ -90,12 +90,15 @@ const pendingOperations = new Map<
 >();
 const OPERATION_TIMEOUT_MS = 20000;
 
+let reconnectGeneration = 0;
+
 export const useRemoteStore = createWithEqualityFn<SettingsSlice>()(
     persist(
         devtools(
             immer((set, get) => ({
                 actions: {
                     reconnect: async () => {
+                        const generation = ++reconnectGeneration;
                         logger.info('Reconnect initiated');
 
                         // A manual tap (or a fresh auto-retry firing) always
@@ -132,6 +135,10 @@ export const useRemoteStore = createWithEqualityFn<SettingsSlice>()(
                             logger.debug('Credentials fetched', { hasAuthHeader: !!authHeader });
                         } catch (error) {
                             logger.error('Failed to get credentials', { error });
+                        }
+
+                        if (generation !== reconnectGeneration) {
+                            return;
                         }
 
                         set((state) => {
@@ -429,7 +436,7 @@ export const useRemoteStore = createWithEqualityFn<SettingsSlice>()(
                     },
                     send: (data: ClientEvent) => {
                         const socket = get().socket;
-                        if (socket) {
+                        if (socket && socket.readyState === WebSocket.OPEN) {
                             logger.debug('Sending event to server', {
                                 data: data,
                                 event: data.event,
@@ -437,16 +444,18 @@ export const useRemoteStore = createWithEqualityFn<SettingsSlice>()(
                             });
                             socket.send(JSON.stringify(data));
                         } else {
-                            logger.warn('Cannot send event - socket not available', {
+                            logger.warn('Cannot send event - socket not open', {
                                 event: data.event,
+                                readyState: socket?.readyState,
                             });
                         }
                     },
                     sendAcked: (data: AckableClientEvent) => {
                         const socket = get().socket;
-                        if (!socket) {
-                            logger.warn('Cannot send event - socket not available', {
+                        if (!socket || socket.readyState !== WebSocket.OPEN) {
+                            logger.warn('Cannot send event - socket not open', {
                                 event: data.event,
+                                readyState: socket?.readyState,
                             });
                             return Promise.reject(new Error('Not connected'));
                         }
