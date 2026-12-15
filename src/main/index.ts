@@ -612,6 +612,9 @@ const validateUrl = (url: string): boolean => {
     return url.startsWith('http://') || url.startsWith('https://');
 };
 
+let windowIpcRegistered = false;
+let appUpdaterInitialized = false;
+
 async function createWindow(first = true): Promise<void> {
     if (isDevelopment) {
         await installExtensions().catch((error) => log.error(error));
@@ -685,67 +688,71 @@ async function createWindow(first = true): Promise<void> {
         mainWindow?.webContents.openDevTools();
     });
 
-    ipcMain.on('window-dev-tools', () => {
-        mainWindow?.webContents.openDevTools();
-    });
+    if (!windowIpcRegistered) {
+        windowIpcRegistered = true;
 
-    ipcMain.on('window-maximize', () => {
-        mainWindow?.maximize();
-    });
+        ipcMain.on('window-dev-tools', () => {
+            mainWindow?.webContents.openDevTools();
+        });
 
-    ipcMain.on('window-unmaximize', () => {
-        mainWindow?.unmaximize();
-    });
+        ipcMain.on('window-maximize', () => {
+            mainWindow?.maximize();
+        });
 
-    ipcMain.on('window-minimize', () => {
-        if (store.get('window_minimize_to_tray') === true) {
-            log.info('Main window minimized to tray');
-            hideMainWindowToTray();
-        } else {
-            mainWindow?.minimize();
-        }
-    });
+        ipcMain.on('window-unmaximize', () => {
+            mainWindow?.unmaximize();
+        });
 
-    ipcMain.on('window-close', () => {
-        mainWindow?.close();
-    });
+        ipcMain.on('window-minimize', () => {
+            if (store.get('window_minimize_to_tray') === true) {
+                log.info('Main window minimized to tray');
+                hideMainWindowToTray();
+            } else {
+                mainWindow?.minimize();
+            }
+        });
 
-    ipcMain.on('window-quit', () => {
-        log.info('App quitting', { reason: 'window-quit' });
-        shutdownServer();
-        mainWindow?.close();
-        app.exit();
-    });
+        ipcMain.on('window-close', () => {
+            mainWindow?.close();
+        });
+
+        ipcMain.on('window-quit', () => {
+            log.info('App quitting', { reason: 'window-quit' });
+            shutdownServer();
+            mainWindow?.close();
+            app.exit();
+        });
+
+        ipcMain.on('app-restart', () => {
+            // Fix for .AppImage
+            if (process.env.APPIMAGE) {
+                app.exit();
+                app.relaunch({
+                    args: process.argv.slice(1).concat(['--appimage-extract-and-run']),
+                    execPath: process.env.APPIMAGE,
+                });
+                app.exit(0);
+            } else {
+                app.relaunch();
+                app.exit(0);
+            }
+        });
+
+        ipcMain.on('global-media-keys-enable', () => {
+            enableMediaKeys(mainWindow);
+        });
+
+        ipcMain.on('global-media-keys-disable', () => {
+            disableMediaKeys();
+        });
+
+        ipcMain.on('download-url', (_event, url: string) => {
+            mainWindow?.webContents.downloadURL(url);
+        });
+    }
 
     ipcMain.handle('window-clear-cache', async () => {
         return mainWindow?.webContents.session.clearCache();
-    });
-
-    ipcMain.on('app-restart', () => {
-        // Fix for .AppImage
-        if (process.env.APPIMAGE) {
-            app.exit();
-            app.relaunch({
-                args: process.argv.slice(1).concat(['--appimage-extract-and-run']),
-                execPath: process.env.APPIMAGE,
-            });
-            app.exit(0);
-        } else {
-            app.relaunch();
-            app.exit(0);
-        }
-    });
-
-    ipcMain.on('global-media-keys-enable', () => {
-        enableMediaKeys(mainWindow);
-    });
-
-    ipcMain.on('global-media-keys-disable', () => {
-        disableMediaKeys();
-    });
-
-    ipcMain.on('download-url', (_event, url: string) => {
-        mainWindow?.webContents.downloadURL(url);
     });
 
     const globalMediaKeysEnabled = store.get('global_media_hotkeys', true) as boolean;
@@ -810,12 +817,14 @@ async function createWindow(first = true): Promise<void> {
     mainWindow.on('close', (event) => {
         if (mainWindow) {
             const bounds = mainWindow.getNormalBounds();
-            store.set(
-                'bounds',
-                clampWindowBoundsToDisplay(bounds, screen.getDisplayMatching(bounds).workArea),
-            );
-            store.set('maximized', mainWindow.isMaximized());
-            store.set('fullscreen', mainWindow.isFullScreen());
+            store.set({
+                bounds: clampWindowBoundsToDisplay(
+                    bounds,
+                    screen.getDisplayMatching(bounds).workArea,
+                ),
+                fullscreen: mainWindow.isFullScreen(),
+                maximized: mainWindow.isMaximized(),
+            });
         }
 
         if (!exitFromTray && store.get('window_exit_to_tray')) {
@@ -882,7 +891,12 @@ async function createWindow(first = true): Promise<void> {
             });
     });
 
-    if (!disableAutoUpdates() && store.get('disable_auto_updates') !== true) {
+    if (
+        !appUpdaterInitialized &&
+        !disableAutoUpdates() &&
+        store.get('disable_auto_updates') !== true
+    ) {
+        appUpdaterInitialized = true;
         new AppUpdater();
     }
 

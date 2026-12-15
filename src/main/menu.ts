@@ -104,21 +104,21 @@ export default class MenuBuilder {
                 {
                     accelerator: 'Command+,',
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-open-settings');
+                        this.send('renderer-open-settings');
                     },
                     label: 'Settings...',
                 },
                 { type: 'separator' },
                 {
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-open-manage-servers');
+                        this.send('renderer-open-manage-servers');
                     },
                     label: 'Manage Servers...',
                 },
                 {
                     checked: privateMode,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-toggle-private-mode');
+                        this.send('renderer-toggle-private-mode');
                     },
                     id: MENU_ITEM_IDS.privateMode,
                     label: 'Private Session',
@@ -139,7 +139,7 @@ export default class MenuBuilder {
             submenu: [
                 {
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-open-create-playlist');
+                        this.send('renderer-open-create-playlist');
                     },
                     label: 'Create Playlist...',
                 },
@@ -154,14 +154,14 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.globalSearch,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-open-command-palette');
+                        this.send('renderer-open-command-palette');
                     },
                     label: 'Command Palette...',
                 },
                 {
                     checked: sidebarCollapsed,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-toggle-sidebar');
+                        this.send('renderer-toggle-sidebar');
                     },
                     id: MENU_ITEM_IDS.sidebarCollapsed,
                     label: 'Collapse Sidebar',
@@ -190,7 +190,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.play || accelerators?.playPause,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-play');
+                        this.send('renderer-player-play');
                     },
                     enabled: isPlaybackItemEnabled(
                         inputFocused,
@@ -203,7 +203,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.pause || accelerators?.playPause,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-pause');
+                        this.send('renderer-player-pause');
                     },
                     enabled: isPlaybackItemEnabled(
                         inputFocused,
@@ -217,7 +217,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.next,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-next');
+                        this.send('renderer-player-next');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.next),
                     id: MENU_ITEM_IDS.next,
@@ -226,7 +226,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.previous,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-previous');
+                        this.send('renderer-player-previous');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.previous),
                     id: MENU_ITEM_IDS.previous,
@@ -235,7 +235,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.seekForward,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-skip-forward');
+                        this.send('renderer-player-skip-forward');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.seekForward),
                     id: MENU_ITEM_IDS.seekForward,
@@ -244,7 +244,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.seekBackward,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-skip-backward');
+                        this.send('renderer-player-skip-backward');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.seekBackward),
                     id: MENU_ITEM_IDS.seekBackward,
@@ -255,7 +255,7 @@ export default class MenuBuilder {
                     accelerator: accelerators?.shuffle,
                     checked: shuffleEnabled,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-toggle-shuffle');
+                        this.send('renderer-player-toggle-shuffle');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.shuffle),
                     id: MENU_ITEM_IDS.shuffle,
@@ -266,7 +266,7 @@ export default class MenuBuilder {
                     accelerator: accelerators?.repeat,
                     checked: isRepeatEnabled,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-toggle-repeat');
+                        this.send('renderer-player-toggle-repeat');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.repeat),
                     id: MENU_ITEM_IDS.repeat,
@@ -277,7 +277,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.stop,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-stop');
+                        this.send('renderer-player-stop');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.stop),
                     id: MENU_ITEM_IDS.stop,
@@ -287,7 +287,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.volumeUp,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-volume-up');
+                        this.send('renderer-player-volume-up');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.volumeUp),
                     id: MENU_ITEM_IDS.volumeUp,
@@ -296,7 +296,7 @@ export default class MenuBuilder {
                 {
                     accelerator: accelerators?.volumeDown,
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-player-volume-down');
+                        this.send('renderer-player-volume-down');
                     },
                     enabled: isPlaybackItemEnabled(inputFocused, accelerators?.volumeDown),
                     id: MENU_ITEM_IDS.volumeDown,
@@ -336,7 +336,7 @@ export default class MenuBuilder {
                 { type: 'separator' },
                 {
                     click: () => {
-                        this.mainWindow.webContents.send('renderer-open-release-notes');
+                        this.send('renderer-open-release-notes');
                     },
                     label: 'Version ' + packageJson.version,
                 },
@@ -366,7 +366,7 @@ export default class MenuBuilder {
                     {
                         accelerator: 'Ctrl+,',
                         click: () => {
-                            this.mainWindow.webContents.send('renderer-open-settings');
+                            this.send('renderer-open-settings');
                         },
                         label: '&Settings...',
                     },
@@ -540,6 +540,12 @@ export default class MenuBuilder {
         for (const [id, accelerator] of playbackAccelerators) {
             const item = this.applicationMenu.getMenuItemById(id);
             if (item) item.enabled = isPlaybackItemEnabled(inputFocused, accelerator);
+        }
+    }
+
+    private send(channel: string, ...args: unknown[]): void {
+        if (!this.mainWindow.isDestroyed() && !this.mainWindow.webContents.isDestroyed()) {
+            this.mainWindow.webContents.send(channel, ...args);
         }
     }
 }
