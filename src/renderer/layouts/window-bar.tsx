@@ -145,7 +145,27 @@ export const WindowBar = () => {
     const { currentSong, index, queueLength } = usePlayerData();
     const { isPlaying: isRadioPlaying, metadata, stationName } = useRadioPlayer();
     const isRadioActive = Boolean(stationName || metadata);
-    const [max, setMax] = useState(localSettings?.env.START_MAXIMIZED || false);
+    const [max, setMax] = useState(false);
+
+    useEffect(() => {
+        if (!localSettings) {
+            return;
+        }
+
+        let cancelled = false;
+        localSettings
+            .get('maximized')
+            .then((value) => {
+                if (!cancelled) {
+                    setMax(Boolean(value));
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const handleMaximize = useCallback(() => {
         if (max) {
