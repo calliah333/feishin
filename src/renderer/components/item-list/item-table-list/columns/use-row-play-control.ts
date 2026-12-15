@@ -9,7 +9,7 @@ import {
 import { ItemTableListInnerColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { useIsActiveRow } from '/@/renderer/components/item-list/item-table-list/item-table-list-context';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { useCurrentPlaylistContextId, usePlayerSong, usePlayerStatus } from '/@/renderer/store';
+import { usePlayerStoreBase } from '/@/renderer/store';
 import {
     Album,
     AlbumArtist,
@@ -50,9 +50,6 @@ export const hasPlayableRowItem = (
 };
 
 export const useRowPlayControl = (props: ItemTableListInnerColumn) => {
-    const status = usePlayerStatus();
-    const currentSong = usePlayerSong();
-    const activePlaylistId = useCurrentPlaylistContextId();
     const player = usePlayer();
     const rowItem = props.getRowItem?.(props.rowIndex) ?? props.data[props.rowIndex];
     const song = rowItem as QueueSong;
@@ -60,31 +57,54 @@ export const useRowPlayControl = (props: ItemTableListInnerColumn) => {
     const artist = rowItem as AlbumArtist | Artist;
     const playlist = rowItem as Playlist;
 
-    const isActiveFromRow = useIsActiveRow(song?.id, song?._uniqueId);
-    const isActive = (() => {
-        switch (props.itemType) {
+    const itemType = props.itemType;
+    const isStoreActiveItemType =
+        itemType === LibraryItem.ALBUM ||
+        itemType === LibraryItem.ALBUM_ARTIST ||
+        itemType === LibraryItem.ARTIST ||
+        itemType === LibraryItem.PLAYLIST;
+
+    const isActiveFromRow = useIsActiveRow(
+        isStoreActiveItemType ? undefined : song?.id,
+        isStoreActiveItemType ? undefined : song?._uniqueId,
+    );
+
+    const isActiveFromStore = usePlayerStoreBase((state) => {
+        if (!isStoreActiveItemType) {
+            return false;
+        }
+
+        const currentSong = state.getCurrentSong();
+        if (!currentSong) {
+            return false;
+        }
+
+        switch (itemType) {
             case LibraryItem.ALBUM:
-                return !!album?.id && currentSong?.albumId === album.id;
+                return !!album?.id && currentSong.albumId === album.id;
             case LibraryItem.ALBUM_ARTIST:
                 return (
                     !!artist?.id &&
-                    !!currentSong?.albumArtists?.some(
+                    !!currentSong.albumArtists?.some(
                         (relatedArtist) => relatedArtist.id === artist.id,
                     )
                 );
             case LibraryItem.ARTIST:
                 return (
                     !!artist?.id &&
-                    !!currentSong?.artists?.some((relatedArtist) => relatedArtist.id === artist.id)
+                    !!currentSong.artists?.some((relatedArtist) => relatedArtist.id === artist.id)
                 );
             case LibraryItem.PLAYLIST:
-                return !!playlist?.id && activePlaylistId === playlist.id;
+                return !!playlist?.id && currentSong._contextPlaylistId === playlist.id;
             default:
-                return isActiveFromRow;
+                return false;
         }
-    })();
+    });
 
-    const isPlaying = isActive && status === PlayerStatus.PLAYING;
+    const isActive = isStoreActiveItemType ? isActiveFromStore : isActiveFromRow;
+    const isPlaying = usePlayerStoreBase(
+        (state) => isActive && state.player.status === PlayerStatus.PLAYING,
+    );
 
     const showPlayControls =
         supportsRowPlayControls(props.itemType) &&

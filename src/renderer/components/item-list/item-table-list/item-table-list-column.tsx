@@ -397,6 +397,7 @@ export const ItemTableListColumn = memo(ItemTableListColumnBase, (prevProps, nex
         prevProps.enableColumnReorder === nextProps.enableColumnReorder &&
         prevProps.cellPadding === nextProps.cellPadding &&
         prevProps.playlistId === nextProps.playlistId &&
+        prevProps.totalDataRowCount === nextProps.totalDataRowCount &&
         prevItem === nextItem
     );
 });
@@ -524,6 +525,18 @@ export function getAlbumGroupStartRowIndex(
     return start;
 }
 
+export function getTotalDataRowCount(props: {
+    data: unknown[];
+    enableHeader?: boolean;
+    totalDataRowCount?: number;
+}): number {
+    if (typeof props.totalDataRowCount === 'number') {
+        return props.totalDataRowCount;
+    }
+
+    return props.enableHeader ? Math.max(0, props.data.length - 1) : props.data.length;
+}
+
 export function isAlbumGroupingActive(columns: { id: string; isEnabled?: boolean }[]): boolean {
     return columns.some((col) => col.id === TableColumn.ALBUM_GROUP && col.isEnabled);
 }
@@ -607,8 +620,10 @@ function getAlbumGroupClampHeight(props: ItemTableListInnerColumn): null | numbe
     const item = props.getRowItem?.(props.rowIndex) as null | undefined | { album?: string };
     if (!item?.album) return null;
 
+    const totalDataRowCount = getTotalDataRowCount(props);
+
     if (
-        !isLastInAlbumGroup(props.rowIndex, props.getRowItem, props.enableHeader, props.data.length)
+        !isLastInAlbumGroup(props.rowIndex, props.getRowItem, props.enableHeader, totalDataRowCount)
     ) {
         return null;
     }
@@ -620,7 +635,7 @@ function getAlbumGroupClampHeight(props: ItemTableListInnerColumn): null | numbe
         props.rowIndex,
         props.getRowItem,
         props.enableHeader,
-        props.data.length,
+        totalDataRowCount,
     );
     const groupStartRowIndex = getAlbumGroupStartRowIndex(
         props.rowIndex,
@@ -669,7 +684,7 @@ function showHorizontalBorderFor(props: ItemTableListInnerColumn, isLastRow: boo
             props.rowIndex,
             props.getRowItem,
             !!props.enableHeader,
-            props.data.length,
+            getTotalDataRowCount(props),
         );
     }
     return props.rowIndex === 1 || !isLastRow;
@@ -712,11 +727,12 @@ export const TableColumnTextContainer = (
     const mergedRef = useMergedRef(containerRef, props.dragRef ?? null);
 
     const isLastColumn = props.columnIndex === props.columns.length - 1;
+    const totalDataRowCount = getTotalDataRowCount(props);
     const isLastRow =
         isDataRow &&
         (props.enableHeader
-            ? props.rowIndex === props.data.length
-            : props.rowIndex === props.data.length - 1);
+            ? props.rowIndex === totalDataRowCount
+            : props.rowIndex === totalDataRowCount - 1);
 
     // Apply dragged over state to all cells in the row so border can span entire row
     useEffect(() => {
@@ -879,11 +895,12 @@ export const TableColumnContainer = (
     const mergedRef = useMergedRef(containerRef, props.dragRef ?? null);
 
     const isLastColumn = props.columnIndex === props.columns.length - 1;
+    const totalDataRowCount = getTotalDataRowCount(props);
     const isLastRow =
         isDataRow &&
         (props.enableHeader
-            ? props.rowIndex === props.data.length
-            : props.rowIndex === props.data.length - 1);
+            ? props.rowIndex === totalDataRowCount
+            : props.rowIndex === totalDataRowCount - 1);
 
     // Apply dragged over state to all cells in the row so border can span entire row
     useEffect(() => {

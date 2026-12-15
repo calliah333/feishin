@@ -34,12 +34,14 @@ export const getListQueryKeyName = (itemType: LibraryItem): string => {
     }
 };
 
-type InfiniteLoaderCacheData = {
+export type InfiniteLoaderCacheData = {
     dataMap: Map<number, unknown>;
     idToIndexMap: Map<string, number>;
     pagesLoaded: Record<string, boolean>;
     version: number;
 };
+
+const EMPTY_LOADED_ITEMS: unknown[] = [];
 
 interface UseItemListInfiniteLoaderProps {
     eventKey: string;
@@ -52,6 +54,41 @@ interface UseItemListInfiniteLoaderProps {
     serverId: string;
 }
 
+// Lazily materialize loaded items only if a caller actually reads/iterates `loadedItems`
+// (e.g. `ItemDetailList` selection). Tables/grids that use `getItem` + `itemCount` +
+// `getLoadedItems` pay O(1) per page fetch instead of an eager O(M log M) sort.
+function createLazyLoadedItems(map: Map<number, unknown> | undefined): unknown[] {
+    if (!map || map.size === 0) return EMPTY_LOADED_ITEMS;
+
+    let snapshot: null | unknown[] = null;
+    const getSnapshot = () => {
+        if (!snapshot) {
+            snapshot = materializeDataMap(map);
+        }
+        return snapshot;
+    };
+
+    return new Proxy(EMPTY_LOADED_ITEMS, {
+        get(_target, prop) {
+            if (prop === 'length') {
+                return map.size;
+            }
+            const resolved = getSnapshot();
+            const value = Reflect.get(resolved, prop, resolved);
+            return typeof value === 'function' ? value.bind(resolved) : value;
+        },
+        getOwnPropertyDescriptor(_target, prop) {
+            return Reflect.getOwnPropertyDescriptor(getSnapshot(), prop);
+        },
+        has(_target, prop) {
+            return Reflect.has(getSnapshot(), prop);
+        },
+        ownKeys() {
+            return Reflect.ownKeys(getSnapshot());
+        },
+    });
+}
+
 function getInitialData(): InfiniteLoaderCacheData {
     return {
         dataMap: new Map(),
@@ -59,6 +96,13 @@ function getInitialData(): InfiniteLoaderCacheData {
         pagesLoaded: {},
         version: 0,
     };
+}
+
+function materializeDataMap(map: Map<number, unknown> | undefined): unknown[] {
+    if (!map || map.size === 0) return EMPTY_LOADED_ITEMS;
+    return Array.from(map.entries())
+        .sort(([a], [b]) => a - b)
+        .map(([, v]) => v);
 }
 
 export const infiniteLoaderDataQueryKey = (
@@ -492,21 +536,14 @@ export const useItemListInfiniteLoader = ({
         [data],
     );
 
-    const loadedItems = useMemo(() => {
-        const map: Map<number, unknown> | undefined = (data as any).dataMap;
-        if (!map || map.size === 0) return [];
-        return Array.from(map.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([, v]) => v);
-    }, [data]);
+    const loadedItems = useMemo(
+        () => createLazyLoadedItems((data as InfiniteLoaderCacheData | undefined)?.dataMap),
+        [data],
+    );
 
     const getLoadedItems = useCallback(() => {
         const cacheData = queryClient.getQueryData<InfiniteLoaderCacheData>(dataQueryKey);
-        const map = cacheData?.dataMap;
-        if (!map || map.size === 0) return [];
-        return Array.from(map.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([, v]) => v);
+        return materializeDataMap(cacheData?.dataMap);
     }, [dataQueryKey, queryClient]);
 
     return {
