@@ -10,6 +10,7 @@ import type {
 } from '../shared/types/tag-editor';
 
 import { disableAutoUpdates, isLinux, isMacOS, isWindows } from '../main/env';
+import { onIpc } from './ipc';
 
 const openItem = async (path: string) => {
     return ipcRenderer.invoke('open-item', path);
@@ -32,13 +33,8 @@ const writeSongTagsBatch = (
     return ipcRenderer.invoke('write-song-tags-batch', filePaths, edits, removed, artworkOp);
 };
 
-const onBatchProgress = (cb: (event: IpcRendererEvent, data: BatchProgress) => void) => {
-    ipcRenderer.on('batch-progress', cb);
-};
-
-const offBatchProgress = (cb: (event: IpcRendererEvent, data: BatchProgress) => void) => {
-    ipcRenderer.removeListener('batch-progress', cb);
-};
+const onBatchProgress = (cb: (event: IpcRendererEvent, data: BatchProgress) => void) =>
+    onIpc('batch-progress', (event, data) => cb(event, data));
 
 const readLocalImage = (filePath: string): Promise<ReadLocalImageResult> => {
     return ipcRenderer.invoke('read-local-image', filePath);
@@ -81,24 +77,14 @@ const exportDiagnostics = async (payload?: {
 
 const customCssUpdatedListener = (
     cb: (data: { content?: string; exists?: boolean; path?: string }) => void,
-) => {
-    const listener = (_event: unknown, data: { content?: string; exists?: boolean }) => cb(data);
-    ipcRenderer.on('custom-css-updated', listener);
+) => onIpc('custom-css-updated', (_, data) => cb(data));
 
-    return () => {
-        ipcRenderer.removeListener('custom-css-updated', listener);
-    };
-};
-
-const playerErrorListener = (cb: (data: { code: number }) => void) => {
-    ipcRenderer.on('player-error-listener', (_, data) => cb(data));
-};
+const playerErrorListener = (cb: (data: { code: number }) => void) =>
+    onIpc('player-error-listener', (_, data) => cb(data));
 
 const mainMessageListener = (
     cb: (data: { message: string; type: 'error' | 'info' | 'success' | 'warning' }) => void,
-) => {
-    ipcRenderer.on('toast-from-main', (_, data) => cb(data));
-};
+) => onIpc('toast-from-main', (_, data) => cb(data));
 
 const download = (url: string) => {
     ipcRenderer.send('download-url', url);
@@ -138,37 +124,27 @@ const setInputFocused = (focused: boolean) => {
     ipcRenderer.send('input-focus-state', focused);
 };
 
-const rendererOpenSettings = (cb: () => void) => {
-    ipcRenderer.on('renderer-open-settings', () => cb());
-};
+const rendererOpenSettings = (cb: () => void) => onIpc('renderer-open-settings', () => cb());
 
-const rendererOpenCommandPalette = (cb: () => void) => {
-    ipcRenderer.on('renderer-open-command-palette', () => cb());
-};
+const rendererOpenCommandPalette = (cb: () => void) =>
+    onIpc('renderer-open-command-palette', () => cb());
 
-const rendererOpenManageServers = (cb: () => void) => {
-    ipcRenderer.on('renderer-open-manage-servers', () => cb());
-};
+const rendererOpenManageServers = (cb: () => void) =>
+    onIpc('renderer-open-manage-servers', () => cb());
 
-const rendererOpenCreatePlaylist = (cb: () => void) => {
-    ipcRenderer.on('renderer-open-create-playlist', () => cb());
-};
+const rendererOpenCreatePlaylist = (cb: () => void) =>
+    onIpc('renderer-open-create-playlist', () => cb());
 
-const rendererTogglePrivateMode = (cb: () => void) => {
-    ipcRenderer.on('renderer-toggle-private-mode', cb);
-};
+const rendererTogglePrivateMode = (cb: () => void) =>
+    onIpc('renderer-toggle-private-mode', () => cb());
 
-const rendererToggleSidebar = (cb: () => void) => {
-    ipcRenderer.on('renderer-toggle-sidebar', () => cb());
-};
+const rendererToggleSidebar = (cb: () => void) => onIpc('renderer-toggle-sidebar', () => cb());
 
-const rendererOpenReleaseNotes = (cb: () => void) => {
-    ipcRenderer.on('renderer-open-release-notes', () => cb());
-};
+const rendererOpenReleaseNotes = (cb: () => void) =>
+    onIpc('renderer-open-release-notes', () => cb());
 
-const rendererUpdateAvailable = (cb: (version: string) => void) => {
-    ipcRenderer.on('update-available', (_, version) => cb(version));
-};
+const rendererUpdateAvailable = (cb: (version: string) => void) =>
+    onIpc('update-available', (_, version) => cb(version));
 
 export const utils = {
     cancelReadSongMetadata,
@@ -183,7 +159,6 @@ export const utils = {
     isMacOS,
     isWindows,
     mainMessageListener,
-    offBatchProgress,
     onBatchProgress,
     openApplicationDirectory,
     openCustomCssFolder,

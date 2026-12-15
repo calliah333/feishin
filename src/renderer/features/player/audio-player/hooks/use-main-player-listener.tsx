@@ -8,7 +8,6 @@ import { toast } from '/@/shared/components/toast/toast';
 
 const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
 const mpvPlayerListener = isElectron() ? window.api.mpvPlayerListener : null;
-const ipc = isElectron() ? window.api.ipc : null;
 
 const toggleRadioPlayPause = () => {
     const radio = useRadioStore.getState();
@@ -58,115 +57,102 @@ export const useMainPlayerListener = () => {
             return;
         }
 
-        mpvPlayerListener.rendererPlayPause(() => {
-            if (!isRadioActive) {
-                mediaTogglePlayPause();
-                return;
-            }
-
-            toggleRadioPlayPause();
-        });
-
-        mpvPlayerListener.rendererNext(() => {
-            if (!isRadioActive) {
-                mediaNext(false);
-            }
-        });
-
-        mpvPlayerListener.rendererNextAlbum(() => {
-            if (!isRadioActive) {
-                mediaNext(true);
-            }
-        });
-
-        mpvPlayerListener.rendererPrevious(() => {
-            if (!isRadioActive) {
-                mediaPrevious(false);
-            }
-        });
-
-        mpvPlayerListener.rendererPreviousAlbum(() => {
-            if (!isRadioActive) {
-                mediaPrevious(true);
-            }
-        });
-
-        mpvPlayerListener.rendererPlay(() => {
-            if (!isRadioActive) {
-                mediaPlay();
-            } else {
-                const radio = useRadioStore.getState();
-                if (radio.currentStreamUrl) {
-                    radio.actions.play();
+        const unsubscribes = [
+            mpvPlayerListener.rendererPlayPause(() => {
+                if (!isRadioActive) {
+                    mediaTogglePlayPause();
+                    return;
                 }
-            }
-        });
 
-        mpvPlayerListener.rendererPause(() => {
-            if (!isRadioActive) {
-                mediaPause();
-            } else {
-                useRadioStore.getState().actions.pause();
-            }
-        });
+                toggleRadioPlayPause();
+            }),
 
-        mpvPlayerListener.rendererStop(() => {
-            if (!isRadioActive) {
-                mediaStop({ reset: false });
-            } else {
-                useRadioStore.getState().actions.stop();
-            }
-        });
+            mpvPlayerListener.rendererNext(() => {
+                if (!isRadioActive) {
+                    mediaNext(false);
+                }
+            }),
 
-        mpvPlayerListener.rendererSkipForward(() => {
-            mediaSkipForward();
-        });
+            mpvPlayerListener.rendererNextAlbum(() => {
+                if (!isRadioActive) {
+                    mediaNext(true);
+                }
+            }),
 
-        mpvPlayerListener.rendererSkipBackward(() => {
-            mediaSkipBackward();
-        });
+            mpvPlayerListener.rendererPrevious(() => {
+                if (!isRadioActive) {
+                    mediaPrevious(false);
+                }
+            }),
 
-        mpvPlayerListener.rendererToggleShuffle(() => {
-            toggleShuffle();
-        });
+            mpvPlayerListener.rendererPreviousAlbum(() => {
+                if (!isRadioActive) {
+                    mediaPrevious(true);
+                }
+            }),
 
-        mpvPlayerListener.rendererToggleRepeat(() => {
-            toggleRepeat();
-        });
+            mpvPlayerListener.rendererPlay(() => {
+                if (!isRadioActive) {
+                    mediaPlay();
+                } else {
+                    const radio = useRadioStore.getState();
+                    if (radio.currentStreamUrl) {
+                        radio.actions.play();
+                    }
+                }
+            }),
 
-        mpvPlayerListener.rendererVolumeMute(() => {
-            mediaToggleMute();
-        });
+            mpvPlayerListener.rendererPause(() => {
+                if (!isRadioActive) {
+                    mediaPause();
+                } else {
+                    useRadioStore.getState().actions.pause();
+                }
+            }),
 
-        mpvPlayerListener.rendererVolumeUp(() => {
-            increaseVolume(volumeWheelStep);
-        });
+            mpvPlayerListener.rendererStop(() => {
+                if (!isRadioActive) {
+                    mediaStop({ reset: false });
+                } else {
+                    useRadioStore.getState().actions.stop();
+                }
+            }),
 
-        mpvPlayerListener.rendererVolumeDown(() => {
-            decreaseVolume(volumeWheelStep);
-        });
+            mpvPlayerListener.rendererSkipForward(() => {
+                mediaSkipForward();
+            }),
 
-        mpvPlayerListener.rendererError((message: string) => {
-            handleMpvError(message);
-        });
+            mpvPlayerListener.rendererSkipBackward(() => {
+                mediaSkipBackward();
+            }),
+
+            mpvPlayerListener.rendererToggleShuffle(() => {
+                toggleShuffle();
+            }),
+
+            mpvPlayerListener.rendererToggleRepeat(() => {
+                toggleRepeat();
+            }),
+
+            mpvPlayerListener.rendererVolumeMute(() => {
+                mediaToggleMute();
+            }),
+
+            mpvPlayerListener.rendererVolumeUp(() => {
+                increaseVolume(volumeWheelStep);
+            }),
+
+            mpvPlayerListener.rendererVolumeDown(() => {
+                decreaseVolume(volumeWheelStep);
+            }),
+
+            mpvPlayerListener.rendererError((message: string) => {
+                handleMpvError(message);
+            }),
+        ];
 
         return () => {
-            ipc?.removeAllListeners('renderer-player-play-pause');
-            ipc?.removeAllListeners('renderer-player-next');
-            ipc?.removeAllListeners('renderer-player-next-album');
-            ipc?.removeAllListeners('renderer-player-previous');
-            ipc?.removeAllListeners('renderer-player-previous-album');
-            ipc?.removeAllListeners('renderer-player-play');
-            ipc?.removeAllListeners('renderer-player-pause');
-            ipc?.removeAllListeners('renderer-player-stop');
-            ipc?.removeAllListeners('renderer-player-skip-forward');
-            ipc?.removeAllListeners('renderer-player-skip-backward');
-            ipc?.removeAllListeners('renderer-player-toggle-shuffle');
-            ipc?.removeAllListeners('renderer-player-toggle-repeat');
-            ipc?.removeAllListeners('renderer-player-volume-mute');
-            ipc?.removeAllListeners('renderer-player-volume-up');
-            ipc?.removeAllListeners('renderer-player-volume-down');
-            ipc?.removeAllListeners('renderer-player-error');
+            unsubscribes.forEach((unsubscribe) => unsubscribe());
         };
     }, [
         decreaseVolume,

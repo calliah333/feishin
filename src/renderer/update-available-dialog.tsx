@@ -28,11 +28,7 @@ export const UpdateAvailableDialog = () => {
             }
         };
 
-        window.api.utils.rendererUpdateAvailable(handleUpdateAvailable);
-
-        return () => {
-            window.api.ipc.removeListener?.('update-available', handleUpdateAvailable);
-        };
+        return window.api.utils.rendererUpdateAvailable(handleUpdateAvailable);
     }, [versionDismissed]);
 
     if (!opened) return null;

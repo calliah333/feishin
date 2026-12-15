@@ -1,5 +1,7 @@
 import { ipcRenderer } from 'electron';
 
+import { onIpc } from './ipc';
+
 import { QueueSong } from '/@/shared/types/domain-types';
 import { PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
@@ -35,25 +37,20 @@ const updateSong = (song: QueueSong | undefined, imageUrl?: null | string) => {
     ipcRenderer.send('update-song', song, imageUrl);
 };
 
-const requestSeek = (cb: (data: { offset: number }) => void) => {
-    ipcRenderer.on('request-seek', (_, data) => cb(data));
-};
+const requestSeek = (cb: (data: { offset: number }) => void) =>
+    onIpc('request-seek', (_, data) => cb(data));
 
-const requestPosition = (cb: (data: { position: number }) => void) => {
-    ipcRenderer.on('request-position', (_, data) => cb(data));
-};
+const requestPosition = (cb: (data: { position: number }) => void) =>
+    onIpc('request-position', (_, data) => cb(data));
 
-const requestToggleRepeat = (cb: (data: { repeat: PlayerRepeat }) => void) => {
-    ipcRenderer.on('mpris-request-toggle-repeat', (_, data) => cb(data));
-};
+const requestToggleRepeat = (cb: (data: { repeat: PlayerRepeat }) => void) =>
+    onIpc('mpris-request-toggle-repeat', (_, data) => cb(data));
 
-const requestToggleShuffle = (cb: (data: { shuffle: boolean }) => void) => {
-    ipcRenderer.on('mpris-request-toggle-shuffle', (_, data) => cb(data));
-};
+const requestToggleShuffle = (cb: (data: { shuffle: boolean }) => void) =>
+    onIpc('mpris-request-toggle-shuffle', (_, data) => cb(data));
 
-const requestVolume = (cb: (data: { volume: number }) => void) => {
-    ipcRenderer.on('request-volume', (_, data) => cb(data));
-};
+const requestVolume = (cb: (data: { volume: number }) => void) =>
+    onIpc('request-volume', (_, data) => cb(data));
 
 export const mpris = {
     requestPosition,

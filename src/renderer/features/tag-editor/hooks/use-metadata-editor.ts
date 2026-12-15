@@ -23,21 +23,24 @@ import { LibraryItem, Song } from '/@/shared/types/domain-types';
 
 export const EDIT_SCOPE_ALL = '__all__';
 
+type MetadataEditorUtils = Omit<TagEditorUtils, 'offBatchProgress' | 'onBatchProgress'> & {
+    onBatchProgress: (cb: (event: unknown, data: BatchProgress) => void) => () => void;
+};
+
 /**
  * Subscribes to batch progress events for the duration of `fn`, then unsubscribes.
  * Ensures the progress handler is always cleaned up even if `fn` throws.
  */
 const withBatchProgress = async <T>(
-    utils: TagEditorUtils,
+    utils: MetadataEditorUtils,
     onProgress: (data: BatchProgress) => void,
     fn: () => Promise<T>,
 ): Promise<T> => {
-    const handler = (_e: unknown, data: BatchProgress) => onProgress(data);
-    utils.onBatchProgress(handler);
+    const unsubscribe = utils.onBatchProgress((_e, data) => onProgress(data));
     try {
         return await fn();
     } finally {
-        utils.offBatchProgress(handler);
+        unsubscribe();
     }
 };
 
@@ -80,7 +83,7 @@ const rebuildMergedTagSummary = (
 interface UseMetadataEditorArgs {
     browser: null | { clearCache: () => Promise<void> };
     songs?: Song[];
-    utils: TagEditorUtils;
+    utils: MetadataEditorUtils;
 }
 
 /**
