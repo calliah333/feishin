@@ -24,8 +24,9 @@ ipcMain.handle(
     'read-song-metadata-batch',
     async (event, filePaths: string[]): Promise<ReadSongMetadataBatchResult> => {
         activeReadController?.abort();
-        activeReadController = new AbortController();
-        const { signal } = activeReadController;
+        const controller = new AbortController();
+        activeReadController = controller;
+        const { signal } = controller;
 
         try {
             const result = await readFilesMetadataBatch(
@@ -69,7 +70,9 @@ ipcMain.handle(
         } catch (err) {
             return { artworkKind: 'none', error: String(err), success: false };
         } finally {
-            activeReadController = null;
+            if (activeReadController === controller) {
+                activeReadController = null;
+            }
         }
     },
 );
